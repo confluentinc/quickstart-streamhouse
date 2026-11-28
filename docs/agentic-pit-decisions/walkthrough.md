@@ -395,6 +395,10 @@ Create `pit_strategy_agent`. On every lap, it checks the car and the race and re
 >
 > The `PIT NOW` row is for lap 24, the lap where the anomaly appears. The live leaderboard can advance while the Flink window closes and the agent responds.
 
+> [!TIP]
+>
+> The race repeats about every 20 minutes. Missed lap 24? Watch for it in the next race.
+
 3. Switch to the Pit Wall dashboard. Its **Anomaly Detection** and **AI Pit Strategist** panels are now unlocked:
 
     ![Pit Wall dashboard with both Anomaly Detection and AI Pit Strategist panels unlocked, showing the PIT NOW call at lap 24](../images/agentic-pit-decisions/pitwall-pit-now.png)
