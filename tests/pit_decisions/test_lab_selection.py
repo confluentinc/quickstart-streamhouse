@@ -136,14 +136,6 @@ def test_a_leftover_workshop_setting_doesnt_block_picking_pit_decisions(tmp_path
     assert labs == ["agentic-pit-decisions"]
 
 
-def test_a_saved_workshop_counts_only_while_the_airline_lab_is_deployed(tmp_path):
-    creds_file = tmp_path / "credentials.env"
-    creds_file.write_text("TF_VAR_workshop=true\n", encoding="utf-8")
-    creds = dotenv_values(creds_file)
-    assert deploy._workshop_mode(False, False, creds_file, creds, default=False) is False  # leftover: dropped
-    assert "TF_VAR_workshop" not in dotenv_values(creds_file)
-
-
 def test_destroying_the_airline_lab_forgets_its_workshop_setting(tmp_path):
     creds_file = tmp_path / "credentials.env"
     creds_file.write_text(

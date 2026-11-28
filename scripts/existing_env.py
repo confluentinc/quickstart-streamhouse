@@ -137,7 +137,7 @@ def account_mismatch(creds: dict, email: str, org: str) -> str:
     """
     owner = (creds.get("CONFLUENT_DEPLOYED_AS") or "").strip()
     owner_org = (creds.get("CONFLUENT_DEPLOYED_ORG") or "").strip()
-    if owner and email and owner != email:
+    if owner and email and owner.casefold() != email.casefold():  # emails ignore case
         return (
             f"This folder has a deployment from another Confluent account ({owner}). "
             "Sign in to that account with `confluent login`"

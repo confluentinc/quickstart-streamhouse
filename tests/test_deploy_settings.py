@@ -1,0 +1,108 @@
+"""What deploy and destroy keep in credentials.env, and when a leftover setting is dropped."""
+
+import inspect
+import sys
+
+import pytest
+from dotenv import dotenv_values
+
+from scripts import deploy, destroy, existing_env
+
+DEPLOYED = '{"resources": [{"mode": "managed", "instances": [{}]}]}'
+
+
+def _deployed(tmp_path, root):
+    state = tmp_path / "terraform" / root / "terraform.tfstate"
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(DEPLOYED, encoding="utf-8")
+
+
+def test_held_back_settings_are_written_and_later_saves_go_to_the_file(monkeypatch, tmp_path):
+    """Windows: a locked credentials.env holds saves in memory; once written, saving goes back to the file."""
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text("", encoding="utf-8")
+    monkeypatch.setattr(deploy, "_write_failed", True)
+    monkeypatch.setattr(deploy, "_pending_writes", {deploy.WORKSHOP: "true"})
+    deploy._flush_pending_writes(creds_file)
+    assert dotenv_values(creds_file)[deploy.WORKSHOP] == "true"
+    assert deploy._pending_writes == {} and deploy._write_failed is False
+    deploy._save_env_safe(creds_file, deploy.DEPLOYED_AS, "you@example.com")
+    assert dotenv_values(creds_file)[deploy.DEPLOYED_AS] == "you@example.com"
+
+
+def test_settings_saved_after_ready_are_written_before_terraform_runs():
+    src = inspect.getsource(deploy.main)
+    after_ready = src[src.index("_save_env_safe(creds_file, DEPLOYED_ORG") :]
+    assert after_ready.index("_flush_pending_writes(creds_file)") < after_ready.index("write_tfvars_for_deployment")
+
+
+def test_a_leftover_workshop_setting_is_dropped_only_with_nothing_deployed(tmp_path):
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text(f"{deploy.WORKSHOP}=true\n", encoding="utf-8")
+    creds = dotenv_values(creds_file)
+    deploy._forget_stale_workshop(creds_file, creds)
+    assert deploy.WORKSHOP not in creds and deploy.WORKSHOP not in dotenv_values(creds_file)
+
+    creds_file.write_text(f"{deploy.WORKSHOP}=true\n", encoding="utf-8")
+    creds = dotenv_values(creds_file)
+    _deployed(tmp_path, "airline-demo")
+    deploy._forget_stale_workshop(creds_file, creds)
+    assert creds[deploy.WORKSHOP] == "true"
+
+
+def test_bots_keep_their_workshop_setting(tmp_path):
+    """A bot's later `deploy --testing` stays a workshop even if its airline lab isn't deployed right now."""
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text(f"{deploy.WORKSHOP}=true\n", encoding="utf-8")
+    creds = dotenv_values(creds_file)
+    assert deploy._workshop_mode(False, False, creds_file, creds, default=False) is True
+    assert dotenv_values(creds_file)[deploy.WORKSHOP] == "true"
+
+
+def test_a_bot_lab_destroy_keeps_the_workshop_setting(tmp_path):
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text(f"{deploy.WORKSHOP}=true\nDEPLOY_LABS=flight-disruptions\n", encoding="utf-8")
+    destroy._forget_lab(creds_file, "flight-disruptions", testing=True)
+    assert dotenv_values(creds_file)[deploy.WORKSHOP] == "true"
+
+
+class _SignedIn(Exception):
+    pass
+
+
+def _interactive(monkeypatch, tmp_path, argv, text=""):
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text(text, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["deploy", *argv])
+    monkeypatch.setattr(deploy, "get_project_root", lambda: tmp_path)
+    monkeypatch.setattr(
+        deploy, "load_or_create_credentials_file", lambda root: (creds_file, dotenv_values(str(creds_file)))
+    )
+
+    def signed_in(*a, **k):
+        raise _SignedIn
+
+    monkeypatch.setattr(deploy, "_sign_in", signed_in)
+    return creds_file
+
+
+def test_always_on_isnt_refused_by_a_leftover_workshop_setting(monkeypatch, tmp_path):
+    """A first workshop deploy failed before the airline lab was built: --always-on goes ahead."""
+    _interactive(monkeypatch, tmp_path, ["--always-on"], f"{deploy.WORKSHOP}=true\n")
+    with pytest.raises(_SignedIn):
+        deploy.main()
+
+
+def test_workshop_flag_skips_the_lab_question(monkeypatch, tmp_path):
+    creds_file = _interactive(monkeypatch, tmp_path, ["--workshop"])
+    monkeypatch.setattr(deploy, "prompt_choice", lambda *a, **k: pytest.fail("asked which lab"))
+    with pytest.raises(_SignedIn):
+        deploy.main()
+    assert dotenv_values(creds_file)["DEPLOY_LABS"] == "flight-disruptions"
+
+
+def test_email_comparison_ignores_case():
+    creds = {"CONFLUENT_DEPLOYED_AS": "You@Example.com"}
+    assert existing_env.account_mismatch(creds, "you@example.com", "") == ""
+    assert existing_env.account_mismatch(creds, "other@example.com", "")

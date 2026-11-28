@@ -357,6 +357,9 @@ LOGIN = "CONFLUENT_EMAIL=e\nCONFLUENT_PASSWORD=p\nDEMO_USER_EMAILS=a@x.io\n"
 
 def test_always_on_on_a_workshop_checkout_saves_nothing(monkeypatch, tmp_path):
     creds_file = _interactive(monkeypatch, tmp_path, LOGIN + "TF_VAR_workshop=true\n", ready=True)
+    state = tmp_path / "terraform" / "airline-demo" / "terraform.tfstate"  # the workshop is deployed
+    state.parent.mkdir(parents=True)
+    state.write_text('{"resources": [{"mode": "managed", "instances": [{}]}]}', encoding="utf-8")
     with pytest.raises(SystemExit, match="workshop"):
         deploy.main()
     saved = deploy.dotenv_values(str(creds_file))

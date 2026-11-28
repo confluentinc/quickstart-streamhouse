@@ -190,6 +190,7 @@ def _save_env_safe(creds_file, key: str, value: str) -> None:
 
 def _flush_pending_writes(creds_file) -> None:
     """Bulk-write any buffered credentials at the end of the flow (Plan B)."""
+    global _write_failed
     if not _pending_writes:
         return
     try:
@@ -205,6 +206,8 @@ def _flush_pending_writes(creds_file) -> None:
     except Exception as e:
         print(f"\n✗ Could not write credentials.env: {e}", file=sys.stderr)
         sys.exit(1)
+    _pending_writes.clear()
+    _write_failed = False  # the file is writable again: later saves go straight to it
 
 
 def _check_writable(root) -> None:
@@ -275,10 +278,6 @@ def _workshop_mode(
     full one built, and a full apply collides with the tables attendees created. `uv run destroy` clears it.
     """
     airline_state = creds_file.parent / "terraform" / "airline-demo" / "terraform.tfstate"
-    if creds.get(WORKSHOP) == "true" and not _has_resources(airline_state):
-        # Left over from a deploy that was cancelled at Ready, or a lab-only destroy: nothing to protect.
-        unset_key(str(creds_file), WORKSHOP)
-        creds.pop(WORKSHOP, None)
     if creds.get(WORKSHOP) == "true":
         if full:
             sys.exit(
@@ -299,6 +298,17 @@ def _workshop_mode(
         _save_env_safe(creds_file, WORKSHOP, "true")
         creds[WORKSHOP] = "true"
     return True
+
+
+def _forget_stale_workshop(creds_file, creds: dict) -> None:
+    """People: drop a workshop setting the airline lab no longer backs (a failed first deploy, an older checkout).
+
+    Runs before the mode checks, so it can't block --always-on or the full demo. Bots keep theirs.
+    """
+    airline_state = creds_file.parent / "terraform" / "airline-demo" / "terraform.tfstate"
+    if creds.get(WORKSHOP) == "true" and not _has_resources(airline_state):
+        unset_key(str(creds_file), WORKSHOP)
+        creds.pop(WORKSHOP, None)
 
 
 def _workshop_saved(args, creds: dict) -> bool:
@@ -566,8 +576,11 @@ def main():
 
     # ---- Interactive -----------------------------------------------------
     creds_file, creds = load_or_create_credentials_file(root)
+    _forget_stale_workshop(creds_file, creds)
     always_on = _always_on_mode(args, creds_file, creds)
-    labs = _select_labs(args.lab, creds_file, creds, _workshop_saved(args, creds), interactive=True)
+    # --workshop picks the airline lab without asking.
+    requested = args.lab or (FLIGHT_DISRUPTIONS if args.workshop else None)
+    labs = _select_labs(requested, creds_file, creds, _workshop_saved(args, creds), interactive=True)
     flights = FLIGHT_DISRUPTIONS in labs
     workshop = flights and _workshop_mode(args.workshop, args.with_labs or args.video_2, creds_file, creds, save=False)
     if always_on:
@@ -633,6 +646,7 @@ def main():
         _save_env_safe(creds_file, DEPLOYED_ORG, org)
     if always_on:
         _save_always_on(creds_file, final_creds)
+    _flush_pending_writes(creds_file)  # Windows: saves held back by a locked credentials.env
 
     write_tfvars_for_deployment(root, region, final_creds, resource_prefix=prefix)
     for key, value in final_creds.items():

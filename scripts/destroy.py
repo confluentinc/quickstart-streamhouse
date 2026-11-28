@@ -247,8 +247,11 @@ def _settings_to_forget(testing: bool) -> tuple[str, ...]:
     )
 
 
-def _forget_lab(creds_file: Path, lab: str) -> None:
-    """After a lab-only destroy, drop it from DEPLOY_LABS, and the airline lab's workshop setting with it."""
+def _forget_lab(creds_file: Path, lab: str, testing: bool = False) -> None:
+    """After a lab-only destroy, drop it from DEPLOY_LABS, and the airline lab's workshop setting with it.
+
+    Bots (--testing) keep the workshop setting, so their next `deploy --testing` is a workshop again.
+    """
     if not creds_file.exists():
         return
     saved = dotenv_values(str(creds_file))
@@ -257,7 +260,7 @@ def _forget_lab(creds_file: Path, lab: str) -> None:
         set_key(str(creds_file), DEPLOY_LABS, ",".join(labs))
     elif saved.get(DEPLOY_LABS):
         unset_key(str(creds_file), DEPLOY_LABS)
-    if lab == "flight-disruptions" and saved.get(WORKSHOP):
+    if lab == "flight-disruptions" and saved.get(WORKSHOP) and not testing:
         unset_key(str(creds_file), WORKSHOP)
 
 
@@ -389,7 +392,7 @@ def main():
             sys.exit(1)
 
     if args.lab:
-        _forget_lab(root / "credentials.env", args.lab)
+        _forget_lab(root / "credentials.env", args.lab, args.testing)
         print("\n✓ Destroy process completed! Core and any other lab are still deployed.")
         return
 
