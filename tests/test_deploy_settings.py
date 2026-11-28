@@ -1,6 +1,7 @@
 """What deploy and destroy keep in credentials.env, and when a leftover setting is dropped."""
 
 import inspect
+import re
 import sys
 
 import pytest
@@ -234,7 +235,7 @@ def test_only_a_persons_full_destroy_deletes_the_key():
     """Bots reuse their key, and a lab-only destroy leaves core, which still needs it."""
     src = inspect.getsource(destroy.main)
     after_lab_return = src[src.index("if args.lab:\n        _forget_lab") :]
-    assert "if not args.testing:\n        _delete_deploy_key(creds_file)" in after_lab_return
+    assert re.search(r"if not args\.testing:[^\n]*\n\s+_delete_deploy_key\(creds_file\)", after_lab_return)
 
 
 def _describe(monkeypatch, returncode, stderr):
@@ -273,3 +274,35 @@ def test_destroy_says_when_it_cant_see_the_deploy_key(monkeypatch, tmp_path, cap
     destroy._delete_deploy_key(creds_file)
     assert "confluent api-key delete KEY1" in capsys.readouterr().out
     assert dotenv_values(creds_file)["TF_VAR_confluent_cloud_api_key"] == "KEY1"
+
+
+def test_the_key_limit_lists_only_your_own_keys(monkeypatch):
+    """An admin in a shared org would otherwise see, and could delete, colleagues' keys."""
+    import subprocess
+
+    from scripts import credentials
+
+    monkeypatch.setattr(
+        credentials.subprocess,
+        "run",
+        lambda cmd, **k: subprocess.CompletedProcess(cmd, 1, "", "Your Cloud Api Keys per User is currently limited"),
+    )
+    with pytest.raises(SystemExit, match=r"confluent api-key list --current-user"):
+        credentials.generate_confluent_api_keys("streamhouse")
+
+
+def test_destroys_unseen_key_warning_names_the_deploying_account(monkeypatch, tmp_path, capsys):
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text(
+        "TF_VAR_confluent_cloud_api_key=KEY1\nTF_VAR_confluent_cloud_api_secret=S\n"
+        "CONFLUENT_DEPLOYED_AS=owner@example.com\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(existing_env, "_cli_json", lambda *a: None)
+    destroy._delete_deploy_key(creds_file)
+    assert "signed in to owner@example.com" in capsys.readouterr().out
+
+
+def test_destroy_checks_the_key_before_forgetting_who_deployed():
+    src = inspect.getsource(destroy.main)
+    assert src.index("_delete_deploy_key(creds_file)") < src.index("for key in _settings_to_forget(args.testing)")

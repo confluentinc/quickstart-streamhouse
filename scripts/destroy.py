@@ -263,9 +263,10 @@ def _delete_deploy_key(creds_file: Path) -> None:
     if not isinstance(
         described, dict
     ):  # another account signed in, or the CLI failed: say so rather than keep it quietly
+        owner = (saved.get("CONFLUENT_DEPLOYED_AS") or "").strip() or "the account that deployed"
         print(
             f"⚠ Couldn't check the deploy API key {key}. If it's still there, delete it with "
-            f"`confluent api-key delete {key}` while signed in to the account that deployed."
+            f"`confluent api-key delete {key}` while signed in to {owner}."
         )
         return
     if not str(described.get("description", "")).endswith(" deploy key"):
@@ -442,12 +443,12 @@ def main():
     # With nothing deployed, the next deploy can be either kind again and asks which lab.
     creds_file = root / "credentials.env"
     saved = dotenv_values(str(creds_file)) if creds_file.exists() else {}
+    if not args.testing:  # before the settings go: its warning names CONFLUENT_DEPLOYED_AS
+        _delete_deploy_key(creds_file)
     # Core's destroy deleted the RTCE Global key, so the saved copy points at nothing.
     for key in _settings_to_forget(args.testing):
         if saved.get(key):
             unset_key(str(creds_file), key)
-    if not args.testing:
-        _delete_deploy_key(creds_file)
 
     print("\n✓ Destroy process completed!")
 

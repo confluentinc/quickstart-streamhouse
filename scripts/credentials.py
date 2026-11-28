@@ -76,7 +76,7 @@ def generate_confluent_api_keys(
         if "api keys per user" in result.stderr.lower():  # Confluent allows 10 Cloud API keys per user
             sys.exit(
                 "You have the most Confluent Cloud API keys allowed. Delete one you no longer use, "
-                "then rerun `uv run deploy`:\n  confluent api-key list\n  confluent api-key delete <key>"
+                "then rerun `uv run deploy`:\n  confluent api-key list --current-user\n  confluent api-key delete <key>"
             )
         print(f"Error creating the API key: {result.stderr.strip()}")
         return None, None
