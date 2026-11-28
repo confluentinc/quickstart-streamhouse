@@ -255,10 +255,20 @@ def _delete_deploy_key(creds_file: Path) -> None:
     every new folder makes one. A key the user typed in is kept, and so is one the CLI can't delete."""
     saved = dotenv_values(str(creds_file)) if creds_file.exists() else {}
     key = (saved.get(API_KEY) or "").strip()
-    described = existing_env._cli_json("api-key", "describe", key) if key else None
+    if not key:
+        return
+    described = existing_env._cli_json("api-key", "describe", key)
     if isinstance(described, list):
         described = described[0] if described else None
-    if not (isinstance(described, dict) and str(described.get("description", "")).endswith(" deploy key")):
+    if not isinstance(
+        described, dict
+    ):  # another account signed in, or the CLI failed: say so rather than keep it quietly
+        print(
+            f"⚠ Couldn't check the deploy API key {key}. If it's still there, delete it with "
+            f"`confluent api-key delete {key}` while signed in to the account that deployed."
+        )
+        return
+    if not str(described.get("description", "")).endswith(" deploy key"):
         return
     result = subprocess.run(
         [processes.exe("confluent"), "api-key", "delete", key, "--force"],

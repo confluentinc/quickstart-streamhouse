@@ -28,3 +28,20 @@ def test_a_decision_for_a_lap_not_kept_falls_back_to_the_newest_lap():
     state.update_car_state(_car_state(30))
     state.add_decision({"lap": 2, "suggestion": "STAY OUT"})
     assert state.snapshot()["car_state"]["lap"] == 30
+
+
+def test_a_stalled_agent_doesnt_freeze_the_anomaly_panel():
+    """pit_decisions stopped at lap 20 while car_state carries on: show the newest lap, not lap 20 forever."""
+    state = RaceState()
+    for lap in range(18, 31):
+        state.update_car_state(_car_state(lap))
+    state.add_decision({"lap": 20, "suggestion": "PIT SOON"})
+    assert state.snapshot()["car_state"]["lap"] == 30
+
+
+def test_a_new_race_shows_its_own_lap_not_the_last_race():
+    state = RaceState()
+    state.update_car_state(_car_state(60))
+    state.add_decision({"lap": 60, "suggestion": "STAY OUT"})
+    state.update_car_state(_car_state(1))  # the race repeats
+    assert state.snapshot()["car_state"]["lap"] == 1

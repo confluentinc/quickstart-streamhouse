@@ -93,9 +93,11 @@ class RaceState:
         put ANOMALY (lap 24) next to PIT SOON (lap 23), then NOMINAL (lap 25) next to PIT NOW (lap 24).
         Showing the same lap in both keeps the anomaly and the call it triggered on screen together.
         """
-        if self._decisions:
+        newest = (self._car_state or {}).get("lap")
+        if self._decisions and newest is not None:
             matched = self._car_state_by_lap.get(self._decisions[-1].get("lap"))
-            if matched is not None:
+            # Only a lap or two behind: a stopped agent, or a new race, would otherwise pin an old lap.
+            if matched is not None and 0 <= newest - matched["lap"] <= 2:
                 return matched
         return self._car_state
 

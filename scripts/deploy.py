@@ -747,15 +747,29 @@ def _signed_in_email() -> str:
 
 
 def _key_in_signed_in_account(key: str) -> bool:
-    """Whether the Confluent CLI's signed-in account can see this API key."""
-    result = subprocess.run(
-        [processes.exe("confluent"), "api-key", "describe", key, "-o", "json"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    return result.returncode == 0
+    """Whether the Confluent CLI's signed-in account can see this API key.
+
+    Only "forbidden" or "not found" means it can't. Any other failure (a network blip, a timeout) stops deploy:
+    replacing the key then would leave the old one behind, where destroy can no longer delete it.
+    """
+    try:
+        result = subprocess.run(
+            [processes.exe("confluent"), "api-key", "describe", key, "-o", "json"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        sys.exit(f"Couldn't check your saved API key ({exc}). Check your connection and rerun `uv run deploy`.")
+    if result.returncode == 0:
+        return True
+    error = (result.stderr or "").strip()
+    if any(word in error.lower() for word in ("forbidden", "not found", "does not exist")):
+        return False
+    first_line = error.splitlines()[0] if error else f"exit code {result.returncode}"
+    sys.exit(f"Couldn't check your saved API key ({first_line}). Check your connection and rerun `uv run deploy`.")
 
 
 def _ready_question(
@@ -812,7 +826,8 @@ def _cloud_api_key(
         print(
             "Your saved API key no longer exists; creating a new one."
             if same_account
-            else "Your saved API key belongs to another Confluent account; creating a new one."
+            else f"Your saved API key {key} belongs to another Confluent account; creating a new one. "
+            f"To remove it, sign in to that account and run `confluent api-key delete {key}`."
         )
     key, secret = generate_confluent_api_keys(prefix)
     if key and secret:

@@ -40,6 +40,7 @@ def test_the_key_check_asks_the_signed_in_cli(monkeypatch):
 
     class Result:
         returncode = 1
+        stderr = "Error: error getting API key: Forbidden Access"
 
     monkeypatch.setattr(deploy.subprocess, "run", lambda argv, **kwargs: calls.append(argv) or Result())
     assert deploy._key_in_signed_in_account("SAVEDKEY") is False

@@ -235,3 +235,41 @@ def test_only_a_persons_full_destroy_deletes_the_key():
     src = inspect.getsource(destroy.main)
     after_lab_return = src[src.index("if args.lab:\n        _forget_lab") :]
     assert "if not args.testing:\n        _delete_deploy_key(creds_file)" in after_lab_return
+
+
+def _describe(monkeypatch, returncode, stderr):
+    import subprocess
+
+    monkeypatch.setattr(
+        deploy.subprocess, "run", lambda argv, **k: subprocess.CompletedProcess(argv, returncode, "", stderr)
+    )
+
+
+@pytest.mark.parametrize("stderr", ["Error: error getting API key: Forbidden Access", "Error: API key not found"])
+def test_a_key_the_account_cant_see_counts_as_gone(monkeypatch, stderr):
+    _describe(monkeypatch, 1, stderr)
+    assert deploy._key_in_signed_in_account("OLDKEY") is False
+
+
+def test_a_cli_hiccup_stops_deploy_instead_of_replacing_the_key(monkeypatch):
+    """Replacing the key on a network blip would orphan the old one, which destroy then can't delete."""
+    _describe(monkeypatch, 1, "Error: dial tcp: i/o timeout")
+    with pytest.raises(SystemExit, match="Couldn't check your saved API key"):
+        deploy._key_in_signed_in_account("OLDKEY")
+
+
+def test_replacing_another_accounts_key_names_it_for_cleanup(monkeypatch, capsys):
+    monkeypatch.setattr(deploy, "_key_in_signed_in_account", lambda key: False)
+    monkeypatch.setattr(deploy, "generate_confluent_api_keys", lambda prefix: ("NEWKEY", "new"))
+    saved = {"TF_VAR_confluent_cloud_api_key": "OLDKEY", "TF_VAR_confluent_cloud_api_secret": "old"}
+    deploy._cloud_api_key(saved, "streamhouse", "", deployed=False, email="b@example.com", org="")
+    assert "confluent api-key delete OLDKEY" in capsys.readouterr().out
+
+
+def test_destroy_says_when_it_cant_see_the_deploy_key(monkeypatch, tmp_path, capsys):
+    """Signed in to another account: describe fails, so say how to delete it instead of keeping it silently."""
+    creds_file = _creds_with_key(tmp_path)
+    monkeypatch.setattr(existing_env, "_cli_json", lambda *a: None)
+    destroy._delete_deploy_key(creds_file)
+    assert "confluent api-key delete KEY1" in capsys.readouterr().out
+    assert dotenv_values(creds_file)["TF_VAR_confluent_cloud_api_key"] == "KEY1"
