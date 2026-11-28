@@ -450,7 +450,7 @@ Fill in the first `<column>` with the recommended tire compound, and the second 
 
 **Expected result:**
 
-<img src="../images/agentic-pit-decisions/lightning-query-lap-24.png" alt="The Lightning Query curl command and its JSON result for lap 24: MEDIUM, with the agent's reasoning" width="750">
+<img src="../images/agentic-pit-decisions/lightning-query-lap-24.png" alt="The Lightning Query curl command and its formatted result for lap 24: MEDIUM, with the agent's reasoning" width="750">
 
 ## 6. (Optional) Ask your coding agent about the race with Real-Time Context Engine
 
