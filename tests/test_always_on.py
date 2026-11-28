@@ -343,6 +343,7 @@ def _interactive(monkeypatch, tmp_path, text, ready):
         deploy, "load_or_create_credentials_file", lambda root: (creds_file, deploy.dotenv_values(str(creds_file)))
     )
     monkeypatch.setattr(deploy, "ensure_confluent_login", lambda *a, **k: None)
+    monkeypatch.setattr(deploy, "generate_confluent_api_keys", lambda prefix: ("NEWKEY", "new-secret"))
     monkeypatch.setattr(deploy, "prompt_with_default", lambda text, default="", **k: default or "x")
     monkeypatch.setattr(deploy, "prompt_yes_no", lambda text, default=True: ready if "Ready" in text else False)
     monkeypatch.setattr(deploy, "_prompt_aws_credentials", lambda *a: None)

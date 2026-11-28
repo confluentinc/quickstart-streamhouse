@@ -166,3 +166,72 @@ def test_the_environment_id_saved_after_ready_handles_a_locked_file():
     after_ready = src[src.index("Saved only now") :]
     assert "_save_env_safe(creds_file, existing_env.ENV_KEY, env_id)" in after_ready
     assert "existing_env.save(" not in after_ready
+
+
+def test_the_key_limit_says_how_to_free_a_key(monkeypatch):
+    """Confluent allows 10 Cloud API keys per user: say how to delete one instead of asking for a key."""
+    import subprocess
+
+    from scripts import credentials
+
+    def limited(cmd, **kwargs):
+        return subprocess.CompletedProcess(
+            cmd, 1, stdout="", stderr="Error: Your Cloud Api Keys per User is currently limited to 10"
+        )
+
+    monkeypatch.setattr(credentials.subprocess, "run", limited)
+    with pytest.raises(SystemExit, match=r"confluent api-key delete <key>"):
+        credentials.generate_confluent_api_keys("streamhouse")
+
+
+def _creds_with_key(tmp_path):
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text(
+        "TF_VAR_confluent_cloud_api_key=KEY1\nTF_VAR_confluent_cloud_api_secret=SECRET1\n", encoding="utf-8"
+    )
+    return creds_file
+
+
+def _cli(monkeypatch, description, delete_ok=True):
+    import subprocess
+
+    deleted = []
+    monkeypatch.setattr(existing_env, "_cli_json", lambda *a: {"key": "KEY1", "description": description})
+
+    def run(cmd, **kwargs):
+        deleted.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0 if delete_ok else 1, stdout="", stderr="Forbidden")
+
+    monkeypatch.setattr(destroy.subprocess, "run", run)
+    return deleted
+
+
+def test_destroy_deletes_the_key_deploy_created(monkeypatch, tmp_path):
+    creds_file = _creds_with_key(tmp_path)
+    deleted = _cli(monkeypatch, "streamhouse deploy key")
+    destroy._delete_deploy_key(creds_file)
+    assert deleted and deleted[0][-3:] == ["delete", "KEY1", "--force"]
+    assert "TF_VAR_confluent_cloud_api_key" not in dotenv_values(creds_file)
+    assert "TF_VAR_confluent_cloud_api_secret" not in dotenv_values(creds_file)
+
+
+def test_destroy_keeps_a_key_the_user_typed_in(monkeypatch, tmp_path):
+    creds_file = _creds_with_key(tmp_path)
+    deleted = _cli(monkeypatch, "team admin key")
+    destroy._delete_deploy_key(creds_file)
+    assert not deleted
+    assert dotenv_values(creds_file)["TF_VAR_confluent_cloud_api_key"] == "KEY1"
+
+
+def test_a_key_destroy_cant_delete_stays_saved(monkeypatch, tmp_path):
+    creds_file = _creds_with_key(tmp_path)
+    _cli(monkeypatch, "streamhouse deploy key", delete_ok=False)
+    destroy._delete_deploy_key(creds_file)
+    assert dotenv_values(creds_file)["TF_VAR_confluent_cloud_api_key"] == "KEY1"
+
+
+def test_only_a_persons_full_destroy_deletes_the_key():
+    """Bots reuse their key, and a lab-only destroy leaves core, which still needs it."""
+    src = inspect.getsource(destroy.main)
+    after_lab_return = src[src.index("if args.lab:\n        _forget_lab") :]
+    assert "if not args.testing:\n        _delete_deploy_key(creds_file)" in after_lab_return

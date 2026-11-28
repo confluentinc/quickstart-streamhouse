@@ -785,8 +785,9 @@ def _cloud_api_key(
 ) -> tuple[str, str]:
     """The saved Cloud API key, or a new one owned by the signed-in user. Asks only when creating one fails.
 
-    Destroy doesn't delete the key, so reusing it keeps keys from piling up. A saved key the signed-in account
-    can't see (another Confluent account, or deleted) is replaced: Terraform would build with the wrong account.
+    Reusing it keeps keys from piling up (Confluent allows 10 per user; a full destroy deletes it). A saved key
+    the signed-in account can't see (another Confluent account, or deleted) is replaced: Terraform would build
+    with the wrong account.
     Unless this folder has a deployment from another account: it needs its own key, so deploy stops instead.
     Signed in as the account that deployed (the saved email), the key was deleted: a new one is safe.
     """

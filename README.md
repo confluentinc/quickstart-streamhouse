@@ -87,6 +87,15 @@ Deploy, and pick a lab (or both) when it asks:
 uv run deploy
 ```
 
+<details>
+<summary>Deploy into an existing environment</summary>
+
+```shell
+uv run deploy --environment env-xxxxx
+```
+
+</details>
+
 Then continue in your lab's guide after its deploy step: [Agentic Airline Operations](./docs/flight-disruptions/workshop.md#deploy-to-confluent-cloud) (step 4) or [F1 Agentic Pit Decisions](./docs/agentic-pit-decisions/walkthrough.md#1-enhance-the-data-with-built-in-ml-functions-and-start-the-race) (Section 1).
 
 > [!TIP]

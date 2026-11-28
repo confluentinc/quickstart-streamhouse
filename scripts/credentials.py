@@ -8,6 +8,7 @@ Provides functions for:
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -72,6 +73,11 @@ def generate_confluent_api_keys(
         errors="replace",
     )
     if result.returncode != 0:
+        if "api keys per user" in result.stderr.lower():  # Confluent allows 10 Cloud API keys per user
+            sys.exit(
+                "You have the most Confluent Cloud API keys allowed. Delete one you no longer use, "
+                "then rerun `uv run deploy`:\n  confluent api-key list\n  confluent api-key delete <key>"
+            )
         print(f"Error creating the API key: {result.stderr.strip()}")
         return None, None
     try:

@@ -247,6 +247,34 @@ def _settings_to_forget(testing: bool) -> tuple[str, ...]:
     )
 
 
+API_KEY, API_SECRET = "TF_VAR_confluent_cloud_api_key", "TF_VAR_confluent_cloud_api_secret"
+
+
+def _delete_deploy_key(creds_file: Path) -> None:
+    """Delete the Cloud API key deploy created, once Terraform is done with it: Confluent allows 10 per user, and
+    every new folder makes one. A key the user typed in is kept, and so is one the CLI can't delete."""
+    saved = dotenv_values(str(creds_file)) if creds_file.exists() else {}
+    key = (saved.get(API_KEY) or "").strip()
+    described = existing_env._cli_json("api-key", "describe", key) if key else None
+    if isinstance(described, list):
+        described = described[0] if described else None
+    if not (isinstance(described, dict) and str(described.get("description", "")).endswith(" deploy key")):
+        return
+    result = subprocess.run(
+        [processes.exe("confluent"), "api-key", "delete", key, "--force"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode != 0:
+        print(f"⚠ Couldn't delete the deploy API key {key}. Delete it with `confluent api-key delete {key}`.")
+        return
+    for name in (API_KEY, API_SECRET):
+        unset_key(str(creds_file), name)
+    print("✓ Deleted the deploy API key")
+
+
 def _forget_lab(creds_file: Path, lab: str, testing: bool = False) -> None:
     """After a lab-only destroy, drop it from DEPLOY_LABS, and the airline lab's workshop setting with it.
 
@@ -408,6 +436,8 @@ def main():
     for key in _settings_to_forget(args.testing):
         if saved.get(key):
             unset_key(str(creds_file), key)
+    if not args.testing:
+        _delete_deploy_key(creds_file)
 
     print("\n✓ Destroy process completed!")
 
