@@ -33,7 +33,7 @@
 --      F1_ANOMALY_FN=ai uv run f1-reset --with-labs
 --      uv run f1-sql --file docs/agentic-pit-decisions/sql/enrichment_anomaly_ai.sql
 
-CREATE TABLE `car_state` WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
+CREATE TABLE `car_state` DISTRIBUTED INTO 1 BUCKETS WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
 WITH enriched AS (
   SELECT
     t.car_number, t.event_time, t.lap,

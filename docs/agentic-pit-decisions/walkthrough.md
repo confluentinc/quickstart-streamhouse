@@ -164,7 +164,7 @@ Deploy created three tables: the car's sensor readings, the live race positions,
 2. Create `car_state`. It groups the car's sensor readings into 20-second windows and averages each window into one row. It adds the car's race position and flags an abnormal front-left tire temperature with `ML_DETECT_ANOMALIES`. Run this:
 
     ```sql
-    CREATE TABLE `car_state` WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
+    CREATE TABLE `car_state` DISTRIBUTED INTO 1 BUCKETS WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
     WITH enriched AS (
       SELECT
         t.car_number, t.event_time, t.lap,
@@ -321,7 +321,7 @@ Create `pit_strategy_agent`. On every lap, it checks the car and the race and re
 1. In a new cell, create `pit_decisions`:
 
     ```sql
-    CREATE TABLE `pit_decisions` WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
+    CREATE TABLE `pit_decisions` DISTRIBUTED INTO 1 BUCKETS WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
     SELECT
       cs.car_number, cs.lap, cs.`position`,
       cs.tire_compound AS tire_compound_current, cs.tire_age_laps, cs.anomaly_tire_temp_fl,
