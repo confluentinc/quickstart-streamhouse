@@ -106,3 +106,37 @@ def test_email_comparison_ignores_case():
     creds = {"CONFLUENT_DEPLOYED_AS": "You@Example.com"}
     assert existing_env.account_mismatch(creds, "you@example.com", "") == ""
     assert existing_env.account_mismatch(creds, "other@example.com", "")
+
+
+def test_adding_a_lab_says_the_current_environment():
+    """A second lab reuses the environment the first one built: don't suggest a new one is billed."""
+    question = deploy._ready_question(["agentic-pit-decisions"], False, False, "", "us-east-1", {}, deployed=True)
+    assert question == "Ready to deploy Agentic Pit Decisions into your current environment in us-east-1?"
+
+
+def test_a_bot_lab_destroy_keeps_its_lab_list(tmp_path):
+    """`deploy --testing` after `destroy --testing --lab` rebuilds the same labs as before."""
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text("DEPLOY_LABS=flight-disruptions,agentic-pit-decisions\n", encoding="utf-8")
+    destroy._forget_lab(creds_file, "flight-disruptions", testing=True)
+    assert dotenv_values(creds_file)["DEPLOY_LABS"] == "flight-disruptions,agentic-pit-decisions"
+
+
+def test_a_locked_credentials_file_doesnt_stop_the_leftover_cleanup(monkeypatch, tmp_path):
+    """Windows: OneDrive or antivirus holding credentials.env open: forget it in memory and carry on."""
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text(f"{deploy.WORKSHOP}=true\n", encoding="utf-8")
+    creds = dotenv_values(creds_file)
+
+    def locked(*a, **k):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(deploy, "unset_key", locked)
+    deploy._forget_stale_workshop(creds_file, creds)
+    assert deploy.WORKSHOP not in creds
+
+
+def test_workshop_with_the_f1_lab_is_refused(monkeypatch, tmp_path):
+    _interactive(monkeypatch, tmp_path, ["--workshop", "--lab", "agentic-pit-decisions"])
+    with pytest.raises(SystemExit, match="--workshop deploys the Agentic Airline Operations lab"):
+        deploy.main()

@@ -250,9 +250,9 @@ def _settings_to_forget(testing: bool) -> tuple[str, ...]:
 def _forget_lab(creds_file: Path, lab: str, testing: bool = False) -> None:
     """After a lab-only destroy, drop it from DEPLOY_LABS, and the airline lab's workshop setting with it.
 
-    Bots (--testing) keep the workshop setting, so their next `deploy --testing` is a workshop again.
+    Bots (--testing) keep both, so their next `deploy --testing` rebuilds what it did before.
     """
-    if not creds_file.exists():
+    if testing or not creds_file.exists():
         return
     saved = dotenv_values(str(creds_file))
     labs = [name for name in (saved.get(DEPLOY_LABS) or "").split(",") if name and name != lab]
@@ -260,7 +260,7 @@ def _forget_lab(creds_file: Path, lab: str, testing: bool = False) -> None:
         set_key(str(creds_file), DEPLOY_LABS, ",".join(labs))
     elif saved.get(DEPLOY_LABS):
         unset_key(str(creds_file), DEPLOY_LABS)
-    if lab == "flight-disruptions" and saved.get(WORKSHOP) and not testing:
+    if lab == "flight-disruptions" and saved.get(WORKSHOP):
         unset_key(str(creds_file), WORKSHOP)
 
 

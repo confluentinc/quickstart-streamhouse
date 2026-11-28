@@ -307,8 +307,11 @@ def _forget_stale_workshop(creds_file, creds: dict) -> None:
     """
     airline_state = creds_file.parent / "terraform" / "airline-demo" / "terraform.tfstate"
     if creds.get(WORKSHOP) == "true" and not _has_resources(airline_state):
-        unset_key(str(creds_file), WORKSHOP)
         creds.pop(WORKSHOP, None)
+        try:
+            unset_key(str(creds_file), WORKSHOP)
+        except OSError:  # Windows: credentials.env locked for a moment; the next run drops it again
+            pass
 
 
 def _workshop_saved(args, creds: dict) -> bool:
@@ -579,6 +582,8 @@ def main():
     _forget_stale_workshop(creds_file, creds)
     always_on = _always_on_mode(args, creds_file, creds)
     # --workshop picks the airline lab without asking.
+    if args.workshop and args.lab == PIT_DECISIONS:
+        sys.exit("--workshop deploys the Agentic Airline Operations lab; drop --lab or pick flight-disruptions.")
     requested = args.lab or (FLIGHT_DISRUPTIONS if args.workshop else None)
     labs = _select_labs(requested, creds_file, creds, _workshop_saved(args, creds), interactive=True)
     flights = FLIGHT_DISRUPTIONS in labs
@@ -630,7 +635,7 @@ def main():
     client = "none" if workshop or not flights or always_on else setup_rtce._pick_client()
 
     print()
-    if not prompt_yes_no(_ready_question(labs, workshop, always_on, env_id, region, final_creds)):
+    if not prompt_yes_no(_ready_question(labs, workshop, always_on, env_id, region, final_creds, deployed)):
         print("Deployment cancelled.")
         sys.exit(0)
     # Saved only now, so answering "n" leaves nothing behind for the next run to reuse without asking.
@@ -751,13 +756,17 @@ def _key_in_signed_in_account(key: str) -> bool:
     return result.returncode == 0
 
 
-def _ready_question(labs: list[str], workshop: bool, always_on: bool, env_id: str, region: str, creds: dict) -> str:
-    """The one-line summary people confirm: the labs (the airline lab's mode), any fixed name, where, and region."""
+def _ready_question(
+    labs: list[str], workshop: bool, always_on: bool, env_id: str, region: str, creds: dict, deployed: bool = False
+) -> str:
+    """The one-line summary people confirm: the labs (the airline lab's mode), any fixed name, where, and region.
+
+    deployed: core already has an environment here, so a lab added now goes into it."""
     mode = " (always-on)" if always_on else " (workshop)" if workshop else " (full demo)"
     names = " and ".join(LABS[lab][0] + (mode if lab == FLIGHT_DISRUPTIONS else "") for lab in labs)
     fixed = (creds.get("TF_VAR_deployment_name") or "").strip()
     named = f" as {fixed.upper()}" if fixed else ""
-    where = f"environment {env_id}" if env_id else "a new environment"
+    where = f"environment {env_id}" if env_id else "your current environment" if deployed else "a new environment"
     return f"Ready to deploy {names}{named} into {where} in {region}?"
 
 
