@@ -71,6 +71,10 @@ def test_attendee_tables_have_one_partition_so_laps_read_in_order():
 
 
 def test_race_standings_watermark_lets_each_lap_close_without_waiting_a_lap():
-    """Standings arrive once a lap, stamped just after the boundary: any allowance makes car_state wait a full lap."""
+    """Standings arrive once a lap, stamped a few ms after the boundary: a bigger allowance makes car_state wait a lap.
+
+    1 ms rather than none: rows with the same timestamp as the watermark count as late (WATERMARK_EQUAL), and all
+    22 standings in a lap share one timestamp.
+    """
     ddl = (ROOT / "terraform/agentic-pit-decisions/sql/02-source-race-standings.sql").read_text(encoding="utf-8")
-    assert "WATERMARK FOR `event_time` AS `event_time`," in ddl
+    assert "WATERMARK FOR `event_time` AS `event_time` - INTERVAL '0.001' SECOND," in ddl

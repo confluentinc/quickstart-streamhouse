@@ -131,6 +131,10 @@ resource "confluent_service_account" "app-manager" {
 
   display_name = local.display_name["app-manager"]
   description  = "Service account to manage the ${local.name} Kafka cluster and Flink statements"
+
+  # Created only once the environment exists: a login that can't create one then fails before
+  # making service accounts it may not be allowed to delete.
+  depends_on = [confluent_environment.staging]
 }
 
 resource "confluent_role_binding" "app-manager-kafka-cluster-admin" {
@@ -236,6 +240,10 @@ resource "confluent_service_account" "rtce-reader" {
 
   display_name = local.display_name["rtce-reader"]
   description  = "Service account for the RTCE MCP server (DeveloperRead on topics + Schema Registry subjects)"
+
+  # Created only once the environment exists: a login that can't create one then fails before
+  # making service accounts it may not be allowed to delete.
+  depends_on = [confluent_environment.staging]
 }
 
 resource "confluent_role_binding" "rtce-reader-developer-read" {

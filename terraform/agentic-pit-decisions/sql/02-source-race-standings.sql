@@ -13,9 +13,10 @@ CREATE TABLE IF NOT EXISTS `race_standings` (
   `tire_age_laps` INT COMMENT 'Number of laps on current set of tires',
   `in_pit_lane` BOOLEAN COMMENT 'Whether car is currently in the pit lane',
   `event_time` TIMESTAMP(3) COMMENT 'FIA timing feed timestamp',
-  -- No allowance: the simulator writes each lap's standings in order, once a lap, just after the boundary,
-  -- so they close the previous lap's car_state window at once. Any allowance holds every lap back 20s.
-  WATERMARK FOR `event_time` AS `event_time`,
+  -- 1 ms: the simulator writes each lap's standings once a lap, a few ms after the boundary, so they close the
+  -- previous lap's car_state window at once (a bigger allowance holds every lap back 20s). Not 0: all 22 rows
+  -- share one timestamp, and rows equal to the watermark count as late (WATERMARK_EQUAL).
+  WATERMARK FOR `event_time` AS `event_time` - INTERVAL '0.001' SECOND,
   PRIMARY KEY (`car_number`) NOT ENFORCED
 ) DISTRIBUTED BY (`car_number`) INTO 1 BUCKETS
 WITH (
