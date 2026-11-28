@@ -140,3 +140,29 @@ def test_workshop_with_the_f1_lab_is_refused(monkeypatch, tmp_path):
     _interactive(monkeypatch, tmp_path, ["--workshop", "--lab", "agentic-pit-decisions"])
     with pytest.raises(SystemExit, match="--workshop deploys the Agentic Airline Operations lab"):
         deploy.main()
+
+
+def test_a_dead_key_asks_to_check_the_account_before_deleting_it(monkeypatch):
+    """Deleting the key lines while signed in to the wrong account would point Terraform at that account."""
+    monkeypatch.setattr(deploy, "_key_in_signed_in_account", lambda key: False)
+    saved = {"TF_VAR_confluent_cloud_api_key": "OLDKEY", "TF_VAR_confluent_cloud_api_secret": "old"}
+    with pytest.raises(SystemExit) as stop:
+        deploy._cloud_api_key(saved, "streamhouse", "", deployed=True, email="", org="")
+    message = str(stop.value)
+    assert message.index("Sign in to the Confluent account that deployed it") < message.index("delete the")
+    assert "If you are signed in to that account and the key was deleted" in message
+
+
+def test_only_a_workshop_run_passes_the_workshop_setting_to_terraform():
+    """Windows: a leftover the cleanup couldn't remove from the file mustn't turn a full demo into a workshop."""
+    src = inspect.getsource(deploy.main)
+    after_read = src[src.rindex("final_creds = dotenv_values(creds_file)") :]
+    assert "if not workshop:\n        final_creds.pop(WORKSHOP, None)" in after_read
+    assert after_read.index("final_creds.pop(WORKSHOP") < after_read.index("os.environ[key] = value")
+
+
+def test_the_environment_id_saved_after_ready_handles_a_locked_file():
+    src = inspect.getsource(deploy.main)
+    after_ready = src[src.index("Saved only now") :]
+    assert "_save_env_safe(creds_file, existing_env.ENV_KEY, env_id)" in after_ready
+    assert "existing_env.save(" not in after_ready

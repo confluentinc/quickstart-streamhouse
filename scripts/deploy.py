@@ -622,6 +622,8 @@ def main():
     _flush_pending_writes(creds_file)
 
     final_creds = dotenv_values(creds_file)
+    if not workshop:
+        final_creds.pop(WORKSHOP, None)  # Windows: a leftover the cleanup couldn't remove from a locked file
     if always_on:
         _export_aws_credentials(final_creds)
         _preflight_always_on(final_creds)
@@ -643,7 +645,7 @@ def main():
         _save_env_safe(creds_file, WORKSHOP, "true")
         final_creds[WORKSHOP] = "true"
     if env_id:
-        existing_env.save(creds_file, creds, env_id)
+        _save_env_safe(creds_file, existing_env.ENV_KEY, env_id)
         final_creds[existing_env.ENV_KEY] = env_id
     if email:  # names the account if a later deploy is signed in to another one (see _check_deploying_account)
         _save_env_safe(creds_file, DEPLOYED_AS, email)
@@ -801,10 +803,10 @@ def _cloud_api_key(
             if why:
                 sys.exit(f"{why}, or run `uv run destroy` first.")
             sys.exit(
-                "This folder has a deployment, and its saved API key no longer works. If you deployed it with "
-                "another account, sign in to that account with `confluent login`. If the key was deleted, delete "
-                "the TF_VAR_confluent_cloud_api_key and TF_VAR_confluent_cloud_api_secret lines from "
-                "credentials.env and rerun."
+                "This folder has a deployment, and its saved API key no longer works. Sign in to the Confluent "
+                "account that deployed it (`confluent login`), or run `uv run destroy` first. If you are signed in "
+                "to that account and the key was deleted, delete the TF_VAR_confluent_cloud_api_key and "
+                "TF_VAR_confluent_cloud_api_secret lines in credentials.env and rerun."
             )
         print(
             "Your saved API key no longer exists; creating a new one."
