@@ -197,8 +197,9 @@ def _flush_pending_writes(creds_file) -> None:
         existing = dotenv_values(str(creds_file)) if creds_file.exists() else {}
         existing.update(_pending_writes)
         with open(creds_file, "w", encoding="utf-8", newline="\n") as f:
-            for k, v in existing.items():
-                f.write(f"{k}='{v}'\n")
+            for k, v in existing.items():  # double-quoted with escapes, so a ' or " in a password survives
+                escaped = (v or "").replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+                f.write(f'{k}="{escaped}"\n')
         check = dotenv_values(str(creds_file))
         for k, v in _pending_writes.items():
             if check.get(k) != v:

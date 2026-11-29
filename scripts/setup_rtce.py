@@ -1009,7 +1009,8 @@ def _lightning_powershell(url: str, token: str, body: dict) -> str:
 
     return " `\n  ".join(
         (
-            "Invoke-RestMethod -Method Post -Uri " + quote(url),
+            # Stock Windows PowerShell 5.1 can lack TLS 1.2, which Confluent Cloud requires.
+            "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; Invoke-RestMethod -Method Post -Uri " + quote(url),
             "-Headers @{ Authorization = " + quote("Basic " + token) + " }",
             "-ContentType 'application/json'",
             "-Body " + quote(json.dumps(body, indent=2)) + " | ConvertTo-Json -Depth 10 | uv run lightning-table",

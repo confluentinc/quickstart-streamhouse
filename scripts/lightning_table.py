@@ -15,7 +15,10 @@ def _cell(value) -> str:
 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows consoles default to a code page
-    text = sys.stdin.read().lstrip("﻿")  # PowerShell can start piped text with a byte order mark
+    # Bytes, not text: Windows Python decodes piped stdin as cp1252, which garbles UTF-8 and crashes on some
+    # characters (a ” is E2 80 9D). utf-8-sig drops the byte order mark PowerShell can add.
+    raw = sys.stdin.buffer.read() if hasattr(sys.stdin, "buffer") else sys.stdin.read().encode("utf-8")
+    text = raw.decode("utf-8-sig", errors="replace")
     try:
         result = json.loads(text)["result"]
         columns = [str(c["name"]).lower() for c in result["schema"]["columns"]]

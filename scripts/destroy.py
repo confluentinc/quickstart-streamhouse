@@ -11,11 +11,13 @@ An always-on deployment (terraform/always-on) goes first, since its services rea
 
 import argparse
 import base64
+import http.client
 import json
 import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -271,14 +273,35 @@ def _iam_api_key(method: str, key: str, secret: str) -> tuple[int | None, dict]:
             return response.status, json.loads(body) if body else {}
     except urllib.error.HTTPError as exc:
         return exc.code, {}
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):  # HTTPException: e.g. a proxy cutting the reply short
         return None, {}
 
 
-def _forget_deploy_key(creds_file: Path) -> None:
-    for name in (API_KEY, API_SECRET):
-        unset_key(str(creds_file), name)
-    print("✓ Deleted the deploy API key")
+def _edit_env(creds_file: Path, changes: dict) -> bool:
+    """Set (a value) or remove (None) keys in credentials.env, retrying a file another program holds open.
+
+    Windows: OneDrive or antivirus can lock credentials.env for a moment. If it stays locked, say which lines
+    to change by hand instead of ending destroy with a traceback.
+    """
+    for attempt in range(3):
+        try:
+            for name, value in changes.items():
+                if value is None:
+                    unset_key(str(creds_file), name)
+                else:
+                    set_key(str(creds_file), name, value)
+            return True
+        except OSError:
+            time.sleep(0.5 * (attempt + 1))
+    print(
+        f"⚠ credentials.env is busy (another program has it open). Update or remove these lines: {', '.join(changes)}"
+    )
+    return False
+
+
+def _forget_deploy_key(creds_file: Path, message: str = "✓ Deleted the deploy API key") -> None:
+    print(message)
+    _edit_env(creds_file, {API_KEY: None, API_SECRET: None})
 
 
 def _delete_deploy_key(creds_file: Path) -> None:
@@ -301,14 +324,24 @@ def _delete_deploy_key(creds_file: Path) -> None:
         if _iam_api_key("DELETE", key, secret)[0] in (200, 202, 204):
             _forget_deploy_key(creds_file)
             return
-    _delete_deploy_key_with_cli(creds_file, saved, key)
+    _delete_deploy_key_with_cli(creds_file, saved, key, rejected=status == 401)
 
 
-def _delete_deploy_key_with_cli(creds_file: Path, saved: dict, key: str) -> None:
-    """The fallback: delete the deploy key as the signed-in CLI user, which must own it."""
+def _delete_deploy_key_with_cli(creds_file: Path, saved: dict, key: str, rejected: bool = False) -> None:
+    """The fallback: delete the deploy key as the signed-in CLI user, which must own it.
+
+    rejected: Confluent's API refused the key itself (401).
+    """
     described = existing_env._cli_json("api-key", "describe", key)
     if isinstance(described, list):
         described = described[0] if described else None
+    owner_signed_in = bool((saved.get("CONFLUENT_DEPLOYED_AS") or "").strip()) and not existing_env.account_mismatch(
+        saved, existing_env.signed_in_email(), existing_env.signed_in_org_id()
+    )
+    if not isinstance(described, dict) and rejected and owner_signed_in:
+        # The key refused itself and its owner can't see it: it was deleted already. Forget it, don't warn.
+        _forget_deploy_key(creds_file, "✓ The deploy API key was already deleted")
+        return
     if not isinstance(described, dict):  # another account or organization signed in, or the CLI failed
         owner = (saved.get("CONFLUENT_DEPLOYED_AS") or "").strip() or "the account that deployed"
         org = (saved.get("CONFLUENT_DEPLOYED_ORG") or "").strip()
@@ -342,12 +375,11 @@ def _forget_lab(creds_file: Path, lab: str, testing: bool = False) -> None:
         return
     saved = dotenv_values(str(creds_file))
     labs = [name for name in (saved.get(DEPLOY_LABS) or "").split(",") if name and name != lab]
-    if labs:
-        set_key(str(creds_file), DEPLOY_LABS, ",".join(labs))
-    elif saved.get(DEPLOY_LABS):
-        unset_key(str(creds_file), DEPLOY_LABS)
+    changes = {DEPLOY_LABS: ",".join(labs)} if labs else {DEPLOY_LABS: None} if saved.get(DEPLOY_LABS) else {}
     if lab == "flight-disruptions" and saved.get(WORKSHOP):
-        unset_key(str(creds_file), WORKSHOP)
+        changes[WORKSHOP] = None
+    if changes:
+        _edit_env(creds_file, changes)
 
 
 def main():
@@ -493,9 +525,9 @@ def main():
     if not args.testing:  # before the settings go: its warning names CONFLUENT_DEPLOYED_AS
         _delete_deploy_key(creds_file)
     # Core's destroy deleted the RTCE Global key, so the saved copy points at nothing.
-    for key in _settings_to_forget(args.testing):
-        if saved.get(key):
-            unset_key(str(creds_file), key)
+    forget = {key: None for key in _settings_to_forget(args.testing) if saved.get(key)}
+    if forget:
+        _edit_env(creds_file, forget)
 
     print("\n✓ Destroy process completed!")
 
