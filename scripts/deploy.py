@@ -218,6 +218,13 @@ def _flush_pending_writes(creds_file, required: bool = True) -> None:
     _write_failed = False  # the file is writable again: later saves go straight to it
 
 
+def _post_ready_flush_required() -> bool:
+    """After Ready, only the deploying account's email and org may go unsaved (destroy then just asks to delete
+    the key by hand). Anything else, like the workshop setting or the environment ID, must reach credentials.env
+    before Terraform runs: without it the next deploy would build the full demo over the workshop."""
+    return bool(set(_pending_writes) - {DEPLOYED_AS, DEPLOYED_ORG})
+
+
 def _write_pending(creds_file) -> None:
     existing = dotenv_values(str(creds_file)) if creds_file.exists() else {}
     existing.update(_pending_writes)
@@ -674,7 +681,8 @@ def main():
         _save_env_safe(creds_file, DEPLOYED_ORG, org)
     if always_on:
         _save_always_on(creds_file, final_creds)
-    _flush_pending_writes(creds_file, required=False)  # Windows: saves held back by a locked credentials.env
+    # Windows: saves held back by a locked credentials.env
+    _flush_pending_writes(creds_file, required=_post_ready_flush_required())
 
     write_tfvars_for_deployment(root, region, final_creds, resource_prefix=prefix)
     for key, value in final_creds.items():

@@ -4,6 +4,7 @@ import http.client
 import io
 import json
 
+import pytest
 from dotenv import dotenv_values
 
 from scripts import deploy, destroy, existing_env, lightning_table, setup_rtce
@@ -104,10 +105,10 @@ def test_a_proxy_cutting_the_reply_short_falls_back(monkeypatch):
 
 
 def test_a_locked_file_after_ready_warns_and_carries_on(monkeypatch, tmp_path, capsys):
-    """After "y" the values are already in final_creds for this run: a busy file shouldn't stop the deploy."""
+    """Only the deploying account's name unsaved: a busy file after "y" warns and the deploy carries on."""
     creds_file = tmp_path / "credentials.env"
     creds_file.write_text("", encoding="utf-8")
-    monkeypatch.setattr(deploy, "_pending_writes", {"TF_VAR_workshop": "true"})
+    monkeypatch.setattr(deploy, "_pending_writes", {"CONFLUENT_DEPLOYED_AS": "a@example.com"})
     monkeypatch.setattr(deploy, "_write_failed", True)
     monkeypatch.setattr(deploy.time, "sleep", lambda s: None)
 
@@ -115,8 +116,8 @@ def test_a_locked_file_after_ready_warns_and_carries_on(monkeypatch, tmp_path, c
         raise PermissionError("in use")
 
     monkeypatch.setattr("builtins.open", locked)
-    deploy._flush_pending_writes(creds_file, required=False)  # no SystemExit
-    assert "TF_VAR_workshop" in capsys.readouterr().out
+    deploy._flush_pending_writes(creds_file, required=deploy._post_ready_flush_required())  # no SystemExit
+    assert "CONFLUENT_DEPLOYED_AS" in capsys.readouterr().out
 
 
 def test_a_brief_lock_on_the_flush_is_retried(monkeypatch, tmp_path):
@@ -168,3 +169,16 @@ def test_a_retry_doesnt_try_to_remove_a_key_twice(monkeypatch, tmp_path, capsys)
     assert destroy._edit_env(creds_file, {"A": None, "B": None})
     assert calls.count("A") == 1  # A was already gone on the retry
     assert dotenv_values(creds_file) == {}
+
+
+@pytest.mark.parametrize("key", ["TF_VAR_workshop", "TF_VAR_existing_environment_id"])
+def test_a_locked_file_after_ready_still_stops_for_settings_later_runs_need(monkeypatch, tmp_path, key):
+    """Unsaved, the workshop setting makes the next deploy build the full demo over the workshop; stop instead."""
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text("", encoding="utf-8")
+    monkeypatch.setattr(deploy, "_pending_writes", {key: "x", "CONFLUENT_DEPLOYED_AS": "a@example.com"})
+    monkeypatch.setattr(deploy, "_write_failed", True)
+    monkeypatch.setattr(deploy.time, "sleep", lambda s: None)
+    monkeypatch.setattr("builtins.open", lambda *a, **k: (_ for _ in ()).throw(PermissionError("in use")))
+    with pytest.raises(SystemExit):
+        deploy._flush_pending_writes(creds_file, required=deploy._post_ready_flush_required())
