@@ -196,10 +196,12 @@ def _flush_pending_writes(creds_file, required: bool = True) -> None:
     global _write_failed
     if not _pending_writes:
         return
-    error = None
+    error, existing = None, None
     for attempt in range(3):
         try:
-            _write_pending(creds_file)
+            if existing is None:  # read once: a failed attempt may have truncated the file
+                existing = dotenv_values(str(creds_file)) if creds_file.exists() else {}
+            _write_pending(creds_file, existing)
             error = None
             break
         except Exception as exc:  # Windows: OneDrive or antivirus holding credentials.env open
@@ -225,9 +227,8 @@ def _post_ready_flush_required() -> bool:
     return bool(set(_pending_writes) - {DEPLOYED_AS, DEPLOYED_ORG})
 
 
-def _write_pending(creds_file) -> None:
-    existing = dotenv_values(str(creds_file)) if creds_file.exists() else {}
-    existing.update(_pending_writes)
+def _write_pending(creds_file, existing: dict) -> None:
+    existing = {**existing, **_pending_writes}
     with open(creds_file, "w", encoding="utf-8", newline="\n") as f:
         for k, v in existing.items():  # double-quoted with escapes, so a ' or " in a password survives
             escaped = (v or "").replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")

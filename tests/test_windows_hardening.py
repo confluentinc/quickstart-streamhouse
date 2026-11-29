@@ -182,3 +182,28 @@ def test_a_locked_file_after_ready_still_stops_for_settings_later_runs_need(monk
     monkeypatch.setattr("builtins.open", lambda *a, **k: (_ for _ in ()).throw(PermissionError("in use")))
     with pytest.raises(SystemExit):
         deploy._flush_pending_writes(creds_file, required=deploy._post_ready_flush_required())
+
+
+def test_a_retry_after_a_half_written_file_keeps_every_saved_value(monkeypatch, tmp_path):
+    """If an attempt truncated the file and then failed, the retry must not rebuild it from the truncated copy."""
+    import builtins
+
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text("CONFLUENT_PASSWORD=keepme\nTF_VAR_confluent_cloud_api_key=K\n", encoding="utf-8")
+    monkeypatch.setattr(deploy, "_pending_writes", {"TF_VAR_workshop": "true"})
+    monkeypatch.setattr(deploy, "_write_failed", True)
+    monkeypatch.setattr(deploy.time, "sleep", lambda s: None)
+    real_open, failed = builtins.open, []
+
+    def half_write(file, mode="r", *a, **k):
+        handle = real_open(file, mode, *a, **k)
+        if "w" in mode and not failed:
+            failed.append(1)
+            handle.close()  # truncated, nothing written
+            raise PermissionError("locked part-way")
+        return handle
+
+    monkeypatch.setattr("builtins.open", half_write)
+    deploy._flush_pending_writes(creds_file)
+    saved = dotenv_values(creds_file)
+    assert saved["CONFLUENT_PASSWORD"] == "keepme" and saved["TF_VAR_workshop"] == "true"
