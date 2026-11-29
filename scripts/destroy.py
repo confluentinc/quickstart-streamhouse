@@ -10,10 +10,15 @@ An always-on deployment (terraform/always-on) goes first, since its services rea
 """
 
 import argparse
+import base64
+import json
 import os
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from dotenv import dotenv_values, set_key, unset_key
@@ -250,23 +255,67 @@ def _settings_to_forget(testing: bool) -> tuple[str, ...]:
 API_KEY, API_SECRET = "TF_VAR_confluent_cloud_api_key", "TF_VAR_confluent_cloud_api_secret"
 
 
+IAM_API_KEYS = "https://api.confluent.cloud/iam/v2/api-keys/"
+
+
+def _iam_api_key(method: str, key: str, secret: str) -> tuple[int | None, dict]:
+    """Call Confluent's IAM API on this key, authenticated as the key itself. (status, body); None if unreachable."""
+    request = urllib.request.Request(
+        IAM_API_KEYS + urllib.parse.quote(key),
+        method=method,
+        headers={"Authorization": "Basic " + base64.b64encode(f"{key}:{secret}".encode()).decode()},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            body = response.read()
+            return response.status, json.loads(body) if body else {}
+    except urllib.error.HTTPError as exc:
+        return exc.code, {}
+    except (OSError, ValueError):
+        return None, {}
+
+
+def _forget_deploy_key(creds_file: Path) -> None:
+    for name in (API_KEY, API_SECRET):
+        unset_key(str(creds_file), name)
+    print("✓ Deleted the deploy API key")
+
+
 def _delete_deploy_key(creds_file: Path) -> None:
     """Delete the Cloud API key deploy created, once Terraform is done with it: Confluent allows 10 per user, and
-    every new folder makes one. A key the user typed in is kept, and so is one the CLI can't delete."""
+    every new folder makes one. A key the user typed in is kept.
+
+    The key deletes itself through Confluent's API: it carries its owner's rights, so it doesn't matter which
+    account or organization the CLI is signed in to. If the API can't (unreachable, or the key is rejected), the
+    signed-in CLI tries, and says how to delete it by hand if it can't either.
+    """
     saved = dotenv_values(str(creds_file)) if creds_file.exists() else {}
     key = (saved.get(API_KEY) or "").strip()
+    secret = (saved.get(API_SECRET) or "").strip()
     if not key:
         return
+    status, body = _iam_api_key("GET", key, secret) if secret else (None, {})
+    if status == 200:
+        if not str((body.get("spec") or {}).get("description", "")).endswith(" deploy key"):
+            return
+        if _iam_api_key("DELETE", key, secret)[0] in (200, 202, 204):
+            _forget_deploy_key(creds_file)
+            return
+    _delete_deploy_key_with_cli(creds_file, saved, key)
+
+
+def _delete_deploy_key_with_cli(creds_file: Path, saved: dict, key: str) -> None:
+    """The fallback: delete the deploy key as the signed-in CLI user, which must own it."""
     described = existing_env._cli_json("api-key", "describe", key)
     if isinstance(described, list):
         described = described[0] if described else None
-    if not isinstance(
-        described, dict
-    ):  # another account signed in, or the CLI failed: say so rather than keep it quietly
+    if not isinstance(described, dict):  # another account or organization signed in, or the CLI failed
         owner = (saved.get("CONFLUENT_DEPLOYED_AS") or "").strip() or "the account that deployed"
+        org = (saved.get("CONFLUENT_DEPLOYED_ORG") or "").strip()
+        where = f"{owner} in organization {org} (`confluent organization use {org}`)" if org else owner
         print(
             f"⚠ Couldn't check the deploy API key {key}. If it's still there, delete it with "
-            f"`confluent api-key delete {key}` while signed in to {owner}."
+            f"`confluent api-key delete {key}` while signed in to {where}."
         )
         return
     if not str(described.get("description", "")).endswith(" deploy key"):
@@ -281,9 +330,7 @@ def _delete_deploy_key(creds_file: Path) -> None:
     if result.returncode != 0:
         print(f"⚠ Couldn't delete the deploy API key {key}. Delete it with `confluent api-key delete {key}`.")
         return
-    for name in (API_KEY, API_SECRET):
-        unset_key(str(creds_file), name)
-    print("✓ Deleted the deploy API key")
+    _forget_deploy_key(creds_file)
 
 
 def _forget_lab(creds_file: Path, lab: str, testing: bool = False) -> None:

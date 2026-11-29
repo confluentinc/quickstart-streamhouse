@@ -306,3 +306,74 @@ def test_destroys_unseen_key_warning_names_the_deploying_account(monkeypatch, tm
 def test_destroy_checks_the_key_before_forgetting_who_deployed():
     src = inspect.getsource(destroy.main)
     assert src.index("_delete_deploy_key(creds_file)") < src.index("for key in _settings_to_forget(args.testing)")
+
+
+class _Api:
+    """Stand-in for Confluent's IAM API: records calls, answers GET/DELETE with the given status codes."""
+
+    def __init__(self, get=200, delete=204, description="streamhouse deploy key"):
+        self.get, self.delete, self.description, self.calls = get, delete, description, []
+
+    def __call__(self, method, key, secret):
+        self.calls.append((method, key, secret))
+        if method == "GET":
+            return self.get, {"spec": {"description": self.description}}
+        return self.delete, {}
+
+
+def _no_cli(monkeypatch):
+    monkeypatch.setattr(existing_env, "_cli_json", lambda *a: pytest.fail("used the CLI"))
+    monkeypatch.setattr(destroy.subprocess, "run", lambda *a, **k: pytest.fail("used the CLI"))
+
+
+def test_the_deploy_key_deletes_itself_whoever_is_signed_in(monkeypatch, tmp_path):
+    """The key carries its owner's rights, so destroy needs no particular CLI account or organization."""
+    creds_file = _creds_with_key(tmp_path)
+    api = _Api()
+    monkeypatch.setattr(destroy, "_iam_api_key", api)
+    _no_cli(monkeypatch)
+    destroy._delete_deploy_key(creds_file)
+    assert [c[0] for c in api.calls] == ["GET", "DELETE"] and api.calls[1][1:] == ("KEY1", "SECRET1")
+    assert "TF_VAR_confluent_cloud_api_key" not in dotenv_values(creds_file)
+
+
+def test_a_key_the_user_typed_in_is_kept_via_the_api(monkeypatch, tmp_path):
+    creds_file = _creds_with_key(tmp_path)
+    api = _Api(description="team admin key")
+    monkeypatch.setattr(destroy, "_iam_api_key", api)
+    _no_cli(monkeypatch)
+    destroy._delete_deploy_key(creds_file)
+    assert [c[0] for c in api.calls] == ["GET"]
+    assert dotenv_values(creds_file)["TF_VAR_confluent_cloud_api_key"] == "KEY1"
+
+
+def test_a_key_the_api_rejects_goes_to_the_cli(monkeypatch, tmp_path):
+    """401 means deleted, or a secret that no longer works: forgetting a live key would orphan it, so ask the CLI."""
+    creds_file = _creds_with_key(tmp_path)
+    monkeypatch.setattr(destroy, "_iam_api_key", _Api(get=401))
+    deleted = _cli(monkeypatch, "streamhouse deploy key")
+    destroy._delete_deploy_key(creds_file)
+    assert deleted and deleted[0][-3:] == ["delete", "KEY1", "--force"]
+
+
+def test_if_the_api_cant_delete_it_the_cli_tries(monkeypatch, tmp_path):
+    creds_file = _creds_with_key(tmp_path)
+    monkeypatch.setattr(destroy, "_iam_api_key", _Api(delete=403))
+    deleted = _cli(monkeypatch, "streamhouse deploy key")
+    destroy._delete_deploy_key(creds_file)
+    assert deleted and deleted[0][-3:] == ["delete", "KEY1", "--force"]
+
+
+def test_the_cli_fallback_hint_names_the_organization(monkeypatch, tmp_path, capsys):
+    """Same email, another organization: signing in as that email isn't enough; say which org."""
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text(
+        "TF_VAR_confluent_cloud_api_key=KEY1\nTF_VAR_confluent_cloud_api_secret=S\n"
+        "CONFLUENT_DEPLOYED_AS=owner@example.com\nCONFLUENT_DEPLOYED_ORG=org-123\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(destroy, "_iam_api_key", lambda *a: (None, {}))  # API unreachable
+    monkeypatch.setattr(existing_env, "_cli_json", lambda *a: None)
+    destroy._delete_deploy_key(creds_file)
+    out = capsys.readouterr().out
+    assert "owner@example.com" in out and "confluent organization use org-123" in out
