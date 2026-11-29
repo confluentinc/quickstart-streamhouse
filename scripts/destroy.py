@@ -285,9 +285,11 @@ def _edit_env(creds_file: Path, changes: dict) -> bool:
     """
     for attempt in range(3):
         try:
+            present = dotenv_values(str(creds_file)) if creds_file.exists() else {}
             for name, value in changes.items():
                 if value is None:
-                    unset_key(str(creds_file), name)
+                    if name in present:  # a retry skips what's already gone (dotenv would warn about it)
+                        unset_key(str(creds_file), name)
                 else:
                     set_key(str(creds_file), name, value)
             return True
@@ -335,9 +337,12 @@ def _delete_deploy_key_with_cli(creds_file: Path, saved: dict, key: str, rejecte
     described = existing_env._cli_json("api-key", "describe", key)
     if isinstance(described, list):
         described = described[0] if described else None
-    owner_signed_in = bool((saved.get("CONFLUENT_DEPLOYED_AS") or "").strip()) and not existing_env.account_mismatch(
-        saved, existing_env.signed_in_email(), existing_env.signed_in_org_id()
-    )
+    email, org = existing_env.signed_in_email(), existing_env.signed_in_org_id()
+    owner_known = (saved.get("CONFLUENT_DEPLOYED_AS") or "").strip() and (
+        saved.get("CONFLUENT_DEPLOYED_ORG") or ""
+    ).strip()
+    # Only a confirmed match counts: an unknown email or org (a failed CLI call) isn't proof.
+    owner_signed_in = bool(owner_known and email and org) and not existing_env.account_mismatch(saved, email, org)
     if not isinstance(described, dict) and rejected and owner_signed_in:
         # The key refused itself and its owner can't see it: it was deleted already. Forget it, don't warn.
         _forget_deploy_key(creds_file, "✓ The deploy API key was already deleted")

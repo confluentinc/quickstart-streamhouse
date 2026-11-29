@@ -101,3 +101,70 @@ def test_a_proxy_cutting_the_reply_short_falls_back(monkeypatch):
 
     monkeypatch.setattr(destroy.urllib.request, "urlopen", cut)
     assert real_iam_api_key("GET", "KEY1", "SECRET1") == (None, {})
+
+
+def test_a_locked_file_after_ready_warns_and_carries_on(monkeypatch, tmp_path, capsys):
+    """After "y" the values are already in final_creds for this run: a busy file shouldn't stop the deploy."""
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text("", encoding="utf-8")
+    monkeypatch.setattr(deploy, "_pending_writes", {"TF_VAR_workshop": "true"})
+    monkeypatch.setattr(deploy, "_write_failed", True)
+    monkeypatch.setattr(deploy.time, "sleep", lambda s: None)
+
+    def locked(*a, **k):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr("builtins.open", locked)
+    deploy._flush_pending_writes(creds_file, required=False)  # no SystemExit
+    assert "TF_VAR_workshop" in capsys.readouterr().out
+
+
+def test_a_brief_lock_on_the_flush_is_retried(monkeypatch, tmp_path):
+    import builtins
+
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text("", encoding="utf-8")
+    monkeypatch.setattr(deploy, "_pending_writes", {"TF_VAR_workshop": "true"})
+    monkeypatch.setattr(deploy, "_write_failed", True)
+    monkeypatch.setattr(deploy.time, "sleep", lambda s: None)
+    real_open, tries = builtins.open, []
+
+    def busy_once(file, mode="r", *a, **k):
+        if "w" in mode and not tries:
+            tries.append(1)
+            raise PermissionError("in use")
+        return real_open(file, mode, *a, **k)
+
+    monkeypatch.setattr("builtins.open", busy_once)
+    deploy._flush_pending_writes(creds_file)
+    assert dotenv_values(creds_file)["TF_VAR_workshop"] == "true"
+
+
+def test_the_already_deleted_shortcut_needs_a_confirmed_account(monkeypatch, tmp_path, capsys):
+    """An unknown org (the CLI call failed) isn't proof the owner is signed in: keep the key and warn."""
+    creds_file = _creds(tmp_path, "CONFLUENT_DEPLOYED_AS=owner@example.com\nCONFLUENT_DEPLOYED_ORG=org-1\n")
+    monkeypatch.setattr(destroy, "_iam_api_key", lambda *a: (401, {}))
+    monkeypatch.setattr(existing_env, "_cli_json", lambda *a: None)
+    monkeypatch.setattr(existing_env, "signed_in_email", lambda: "owner@example.com")
+    monkeypatch.setattr(existing_env, "signed_in_org_id", lambda: "")
+    destroy._delete_deploy_key(creds_file)
+    assert "Couldn't check" in capsys.readouterr().out
+    assert dotenv_values(creds_file)["TF_VAR_confluent_cloud_api_key"] == "KEY1"
+
+
+def test_a_retry_doesnt_try_to_remove_a_key_twice(monkeypatch, tmp_path, capsys):
+    creds_file = tmp_path / "credentials.env"
+    creds_file.write_text("A=1\nB=2\n", encoding="utf-8")
+    real_unset, calls = destroy.unset_key, []
+
+    def flaky_unset(path, name, *a, **k):
+        calls.append(name)
+        if name == "B" and calls.count("B") == 1:
+            raise PermissionError("in use")
+        return real_unset(path, name, *a, **k)
+
+    monkeypatch.setattr(destroy, "unset_key", flaky_unset)
+    monkeypatch.setattr(destroy.time, "sleep", lambda s: None)
+    assert destroy._edit_env(creds_file, {"A": None, "B": None})
+    assert calls.count("A") == 1  # A was already gone on the retry
+    assert dotenv_values(creds_file) == {}

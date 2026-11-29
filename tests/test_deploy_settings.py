@@ -34,7 +34,7 @@ def test_held_back_settings_are_written_and_later_saves_go_to_the_file(monkeypat
 def test_settings_saved_after_ready_are_written_before_terraform_runs():
     src = inspect.getsource(deploy.main)
     after_ready = src[src.index("_save_env_safe(creds_file, DEPLOYED_ORG") :]
-    assert after_ready.index("_flush_pending_writes(creds_file)") < after_ready.index("write_tfvars_for_deployment")
+    assert after_ready.index("_flush_pending_writes(creds_file") < after_ready.index("write_tfvars_for_deployment")
 
 
 def test_a_leftover_workshop_setting_is_dropped_only_with_nothing_deployed(tmp_path):

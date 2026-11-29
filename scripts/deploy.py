@@ -188,27 +188,47 @@ def _save_env_safe(creds_file, key: str, value: str) -> None:
     _pending_writes[key] = value
 
 
-def _flush_pending_writes(creds_file) -> None:
-    """Bulk-write any buffered credentials at the end of the flow (Plan B)."""
+def _flush_pending_writes(creds_file, required: bool = True) -> None:
+    """Bulk-write any buffered credentials (Plan B), retrying a file another program holds open.
+
+    required=False (after Ready): this run already holds the values, so a still-locked file only warns.
+    """
     global _write_failed
     if not _pending_writes:
         return
-    try:
-        existing = dotenv_values(str(creds_file)) if creds_file.exists() else {}
-        existing.update(_pending_writes)
-        with open(creds_file, "w", encoding="utf-8", newline="\n") as f:
-            for k, v in existing.items():  # double-quoted with escapes, so a ' or " in a password survives
-                escaped = (v or "").replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-                f.write(f'{k}="{escaped}"\n')
-        check = dotenv_values(str(creds_file))
-        for k, v in _pending_writes.items():
-            if check.get(k) != v:
-                raise ValueError(f"Read-back verification failed for {k}")
-    except Exception as e:
-        print(f"\n✗ Could not write credentials.env: {e}", file=sys.stderr)
-        sys.exit(1)
+    error = None
+    for attempt in range(3):
+        try:
+            _write_pending(creds_file)
+            error = None
+            break
+        except Exception as exc:  # Windows: OneDrive or antivirus holding credentials.env open
+            error = exc
+            time.sleep(0.5 * (attempt + 1))
+    if error is not None:
+        if required:
+            print(f"\n✗ Could not write credentials.env: {error}", file=sys.stderr)
+            sys.exit(1)
+        print(
+            f"⚠ credentials.env is busy, so these settings weren't saved: {', '.join(_pending_writes)}. "
+            "This deploy still uses them; rerun `uv run deploy` later to save them."
+        )
+        return
     _pending_writes.clear()
     _write_failed = False  # the file is writable again: later saves go straight to it
+
+
+def _write_pending(creds_file) -> None:
+    existing = dotenv_values(str(creds_file)) if creds_file.exists() else {}
+    existing.update(_pending_writes)
+    with open(creds_file, "w", encoding="utf-8", newline="\n") as f:
+        for k, v in existing.items():  # double-quoted with escapes, so a ' or " in a password survives
+            escaped = (v or "").replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+            f.write(f'{k}="{escaped}"\n')
+    check = dotenv_values(str(creds_file))
+    for k, v in _pending_writes.items():
+        if check.get(k) != v:
+            raise ValueError(f"Read-back verification failed for {k}")
 
 
 def _check_writable(root) -> None:
@@ -654,7 +674,7 @@ def main():
         _save_env_safe(creds_file, DEPLOYED_ORG, org)
     if always_on:
         _save_always_on(creds_file, final_creds)
-    _flush_pending_writes(creds_file)  # Windows: saves held back by a locked credentials.env
+    _flush_pending_writes(creds_file, required=False)  # Windows: saves held back by a locked credentials.env
 
     write_tfvars_for_deployment(root, region, final_creds, resource_prefix=prefix)
     for key, value in final_creds.items():
