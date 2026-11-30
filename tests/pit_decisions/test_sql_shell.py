@@ -280,3 +280,31 @@ def test_run_file_submits_reference_sql_verbatim(path: Path) -> None:
 
     assert run_file(session, path) == 0
     assert session.submitted == [path.read_text(encoding="utf-8").strip().rstrip(";").strip()]
+
+
+# --- run_file: SQL files written by Windows tools -------------------------
+
+
+def test_run_file_reads_a_utf8_file_with_a_bom(tmp_path: Path) -> None:
+    """Windows PowerShell 5.1's `Set-Content -Encoding UTF8` starts the file with a BOM; Flink rejected it."""
+    path = tmp_path / "bom.sql"
+    path.write_bytes(b"\xef\xbb\xbfSHOW AGENTS;\n")
+    session = _FakeSession()
+    assert run_file(session, path) == 0
+    assert session.submitted == ["SHOW AGENTS"] or session.submitted[0].startswith("SHOW AGENTS")
+
+
+def test_run_file_reads_a_utf16_file(tmp_path: Path) -> None:
+    """Windows PowerShell 5.1's `>` and `Out-File` write UTF-16; reading it as UTF-8 crashed."""
+    path = tmp_path / "utf16.sql"
+    path.write_bytes("SHOW AGENTS;\n".encode("utf-16"))
+    session = _FakeSession()
+    assert run_file(session, path) == 0
+    assert session.submitted[0].startswith("SHOW AGENTS")
+
+
+def test_run_file_says_how_to_fix_an_unreadable_file(tmp_path: Path, capsys) -> None:
+    path = tmp_path / "latin1.sql"
+    path.write_bytes(b"SELECT '\xe9\xff';\n")
+    assert run_file(_FakeSession(), path) == 1
+    assert "UTF-8" in capsys.readouterr().out

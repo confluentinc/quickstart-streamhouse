@@ -52,3 +52,29 @@ def test_agent_prompt_reserves_pit_now_for_the_anomaly_signal():
     agent_sql = _normalize((ROOT / SQL / "streaming_agent_create_agent.sql").read_text(encoding="utf-8"))
     assert "PIT NOW is reserved for this signal being true" in agent_sql
     assert "should produce PIT NOW; those inform PIT SOON or STAY OUT instead" in agent_sql
+
+
+def test_attendee_tables_have_one_partition_so_laps_read_in_order():
+    """Six partitions scatter the laps, so the Console, Lightning, and the Pit Wall read them out of order."""
+    sources = [
+        "docs/agentic-pit-decisions/sql/enrichment_anomaly.sql",
+        "docs/agentic-pit-decisions/sql/enrichment_anomaly_ai.sql",
+        "docs/agentic-pit-decisions/sql/streaming_agent_pit_decisions.sql",
+        WALKTHROUGH,
+    ]
+    for source in sources:
+        text = (ROOT / source).read_text(encoding="utf-8")
+        for table in ("car_state", "pit_decisions"):
+            for start in [i for i in range(len(text)) if text.startswith(f"CREATE TABLE `{table}`", i)]:
+                header = text[start : text.index(" AS", start)]
+                assert "DISTRIBUTED INTO 1 BUCKETS" in header, f"{table} in {source} doesn't set one partition"
+
+
+def test_race_standings_watermark_lets_each_lap_close_without_waiting_a_lap():
+    """Standings arrive once a lap, stamped a few ms after the boundary: a bigger allowance makes car_state wait a lap.
+
+    1 ms rather than none: rows with the same timestamp as the watermark count as late (WATERMARK_EQUAL), and all
+    22 standings in a lap share one timestamp.
+    """
+    ddl = (ROOT / "terraform/agentic-pit-decisions/sql/02-source-race-standings.sql").read_text(encoding="utf-8")
+    assert "WATERMARK FOR `event_time` AS `event_time` - INTERVAL '0.001' SECOND," in ddl

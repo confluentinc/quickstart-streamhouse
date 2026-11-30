@@ -11,3 +11,22 @@ def bare_program_names(request, monkeypatch):
     """
     if request.module.__name__.rsplit(".", 1)[-1] != "test_processes":
         monkeypatch.setattr(processes, "exe", lambda name: name)
+
+
+@pytest.fixture(autouse=True)
+def no_real_cloud_api_keys(monkeypatch):
+    """A test that reaches deploy's key step must stub it: a real key would be created in the signed-in account,
+    and Confluent allows only 10 per user."""
+    from scripts import deploy
+
+    monkeypatch.setattr(
+        deploy, "generate_confluent_api_keys", lambda prefix: pytest.fail("a test tried to create a real Cloud API key")
+    )
+
+
+@pytest.fixture(autouse=True)
+def no_real_iam_api(monkeypatch):
+    """Destroy calls Confluent's IAM API with the saved key; tests get "unreachable" unless they stub it."""
+    from scripts import destroy
+
+    monkeypatch.setattr(destroy, "_iam_api_key", lambda method, key, secret: (None, {}))

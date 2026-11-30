@@ -225,7 +225,9 @@ def test_lightning_command_for_powershell_quotes_the_sql(monkeypatch):
     monkeypatch.setattr(setup_rtce.sys, "platform", "win32")
     infra = {"region": "us-east-1", "env_id": "env-1", "cluster_id": "lkc-1", "org_id": "o"}
     command = setup_rtce.lightning_command(infra, "key", "secret", "passenger_state", key="P-1")
-    assert command.startswith("Invoke-RestMethod -Method Post -Uri 'https://")
+    assert command.startswith(
+        "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; Invoke-RestMethod -Method Post -Uri 'https://"
+    )
     assert "curl" not in command
     assert "'P-1''" in command  # the SQL's 'P-1' inside a single-quoted PowerShell string
     assert command.endswith("| ConvertTo-Json -Depth 10 | uv run lightning-table")

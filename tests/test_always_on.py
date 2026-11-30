@@ -336,12 +336,14 @@ def test_always_on_saves_its_mode_and_implies_the_full_flight_demo(tmp_path):
 def _interactive(monkeypatch, tmp_path, text, ready):
     creds_file = tmp_path / "credentials.env"
     creds_file.write_text(text, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)  # core's outputs fall back to the working directory: keep this checkout's state out
     monkeypatch.setattr(sys, "argv", ["deploy", "--always-on"])
     monkeypatch.setattr(deploy, "get_project_root", lambda: tmp_path)
     monkeypatch.setattr(
         deploy, "load_or_create_credentials_file", lambda root: (creds_file, deploy.dotenv_values(str(creds_file)))
     )
     monkeypatch.setattr(deploy, "ensure_confluent_login", lambda *a, **k: None)
+    monkeypatch.setattr(deploy, "generate_confluent_api_keys", lambda prefix: ("NEWKEY", "new-secret"))
     monkeypatch.setattr(deploy, "prompt_with_default", lambda text, default="", **k: default or "x")
     monkeypatch.setattr(deploy, "prompt_yes_no", lambda text, default=True: ready if "Ready" in text else False)
     monkeypatch.setattr(deploy, "_prompt_aws_credentials", lambda *a: None)
@@ -356,6 +358,9 @@ LOGIN = "CONFLUENT_EMAIL=e\nCONFLUENT_PASSWORD=p\nDEMO_USER_EMAILS=a@x.io\n"
 
 def test_always_on_on_a_workshop_checkout_saves_nothing(monkeypatch, tmp_path):
     creds_file = _interactive(monkeypatch, tmp_path, LOGIN + "TF_VAR_workshop=true\n", ready=True)
+    state = tmp_path / "terraform" / "airline-demo" / "terraform.tfstate"  # the workshop is deployed
+    state.parent.mkdir(parents=True)
+    state.write_text('{"resources": [{"mode": "managed", "instances": [{}]}]}', encoding="utf-8")
     with pytest.raises(SystemExit, match="workshop"):
         deploy.main()
     saved = deploy.dotenv_values(str(creds_file))

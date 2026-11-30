@@ -278,7 +278,13 @@ def run_file(session: FlinkSession, path: str | Path) -> int:
         console.print(f"[red]File not found:[/red] {file}")
         return 1
 
-    statements = split_statements(file.read_text(encoding="utf-8"))
+    raw = file.read_bytes()
+    try:  # Windows PowerShell 5.1 writes UTF-8 with a BOM (Set-Content) or UTF-16 (> and Out-File)
+        text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        console.print(f"[red]Can't read {file}:[/red] save it as UTF-8 and try again.")
+        return 1
+    statements = split_statements(text)
     if not statements:
         console.print(f"[yellow]No SQL statements in {file}[/yellow]")
         return 1

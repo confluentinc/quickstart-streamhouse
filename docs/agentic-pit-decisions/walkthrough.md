@@ -110,9 +110,9 @@ confluent version
     | Prompt | Answer |
     |---|---|
     | `Which lab do you want to deploy?` | Enter `2` for **Agentic Pit Decisions**. |
-    | `Email (Enter to skip)` and `Password` | Your Confluent Cloud email and password. Already signed in? Press **Enter**. |
+    | `Email (Enter to skip)` and `Password` | Your Confluent Cloud email and password. Only asked if you aren't signed in. |
     | `Deploy into an existing environment? Paste its ID (env-xxxxx), or press Enter to create a new one:` | Press **Enter** for a new environment.<br>Or paste an environment ID to deploy into it. |
-    | `Ready to deploy? (y/n)` | Enter `y`. |
+    | `Ready to deploy … ? (y/n)` | Enter `y`. |
 
     When it finishes, deploy prints your environment (catalog) and cluster (database) names, which you need in Section 1.
 
@@ -164,7 +164,7 @@ Deploy created three tables: the car's sensor readings, the live race positions,
 2. Create `car_state`. It groups the car's sensor readings into 20-second windows and averages each window into one row. It adds the car's race position and flags an abnormal front-left tire temperature with `ML_DETECT_ANOMALIES`. Run this:
 
     ```sql
-    CREATE TABLE `car_state` WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
+    CREATE TABLE `car_state` DISTRIBUTED INTO 1 BUCKETS WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
     WITH enriched AS (
       SELECT
         t.car_number, t.event_time, t.lap,
@@ -321,7 +321,7 @@ Create `pit_strategy_agent`. On every lap, it checks the car and the race and re
 1. In a new cell, create `pit_decisions`:
 
     ```sql
-    CREATE TABLE `pit_decisions` WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
+    CREATE TABLE `pit_decisions` DISTRIBUTED INTO 1 BUCKETS WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
     SELECT
       cs.car_number, cs.lap, cs.`position`,
       cs.tire_compound AS tire_compound_current, cs.tire_age_laps, cs.anomaly_tire_temp_fl,
@@ -395,6 +395,10 @@ Create `pit_strategy_agent`. On every lap, it checks the car and the race and re
 >
 > The `PIT NOW` row is for lap 24, the lap where the anomaly appears. The live leaderboard can advance while the Flink window closes and the agent responds.
 
+> [!TIP]
+>
+> The race repeats about every 20 minutes. Missed lap 24? Watch for it in the next race.
+
 3. Switch to the Pit Wall dashboard. Its **Anomaly Detection** and **AI Pit Strategist** panels are now unlocked:
 
     ![Pit Wall dashboard with both Anomaly Detection and AI Pit Strategist panels unlocked, showing the PIT NOW call at lap 24](../images/agentic-pit-decisions/pitwall-pit-now.png)
@@ -450,7 +454,7 @@ Fill in the first `<column>` with the recommended tire compound, and the second 
 
 **Expected result:**
 
-<img src="../images/agentic-pit-decisions/lightning-query-lap-24.png" alt="The Lightning Query curl command and its JSON result for lap 24: MEDIUM, with the agent's reasoning" width="750">
+<img src="../images/agentic-pit-decisions/lightning-query-lap-24.png" alt="The Lightning Query curl command and its formatted result for lap 24: MEDIUM, with the agent's reasoning" width="750">
 
 ## 6. (Optional) Ask your coding agent about the race with Real-Time Context Engine
 

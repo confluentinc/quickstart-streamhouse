@@ -32,6 +32,7 @@ class RaceState:
         self._telemetry: dict | None = None
         self._standings: dict[int, dict] = {}
         self._car_state: dict | None = None
+        self._car_state_by_lap: dict[int, dict] = {}  # one race's laps; a new race overwrites them
         self._decisions: deque[dict] = deque(maxlen=MAX_DECISIONS)
         self.seen_car_state = False
         self.seen_pit_decisions = False
@@ -74,6 +75,8 @@ class RaceState:
     def update_car_state(self, record: dict) -> None:
         with self._lock:
             self._car_state = record
+            if record.get("lap") is not None:
+                self._car_state_by_lap[record["lap"]] = record
             self.seen_car_state = True
             self._last_msg_ts = time.time()
 
@@ -82,6 +85,21 @@ class RaceState:
             self._decisions.append(record)
             self.seen_pit_decisions = True
             self._last_msg_ts = time.time()
+
+    def _shown_car_state(self) -> dict | None:
+        """The car_state row for the lap of the newest decision, else the newest row.
+
+        The agent answers a lap or so after car_state emits it, so showing each panel's newest row
+        put ANOMALY (lap 24) next to PIT SOON (lap 23), then NOMINAL (lap 25) next to PIT NOW (lap 24).
+        Showing the same lap in both keeps the anomaly and the call it triggered on screen together.
+        """
+        newest = (self._car_state or {}).get("lap")
+        if self._decisions and newest is not None:
+            matched = self._car_state_by_lap.get(self._decisions[-1].get("lap"))
+            # Only a lap or two behind: a stopped agent, or a new race, would otherwise pin an old lap.
+            if matched is not None and 0 <= newest - matched["lap"] <= 2:
+                return matched
+        return self._car_state
 
     def snapshot(self) -> dict:
         """Return a JSON-serializable view of the current race state."""
@@ -99,7 +117,7 @@ class RaceState:
                 "lap": lap,
                 "telemetry": self._telemetry,
                 "standings": standings,
-                "car_state": self._car_state,
+                "car_state": self._shown_car_state(),
                 "decisions": list(self._decisions),
                 "reveal": {
                     "car_state": self.seen_car_state,
