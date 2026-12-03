@@ -161,3 +161,79 @@ def test_destroy_clears_the_deleted_rtce_key_from_credentials(tmp_path, monkeypa
     text = creds.read_text(encoding="utf-8")
     assert "CONFLUENT_RTCE_API" not in text
     assert "TF_VAR_resource_prefix=test" in text
+
+
+CORE_STATE = (
+    '{"resources": [{"mode": "managed", "type": "confluent_environment", "name": "staging",'
+    ' "instances": [{"attributes": {"id": "env-gone"}}]}]}'
+)
+CORE_RESOURCES = (
+    "data.confluent_schema_registry_cluster.sr-cluster\n"
+    "confluent_environment.staging[0]\n"
+    "confluent_kafka_cluster.standard\n"
+    "confluent_api_key.app-manager-kafka-api-key\n"
+    "confluent_kafka_acl.app-manager-read-on-topic[0]\n"
+    "confluent_role_binding.rtce-reader-developer-read[0]\n"
+    "confluent_service_account.app-manager[0]\n"
+    "confluent_service_account.rtce-reader[0]\n"
+    "random_id.resource_suffix\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("describe", "expected"),
+    [
+        (subprocess.CompletedProcess([], 1, stdout="", stderr="Error: Resource Not Found\n"), True),
+        (subprocess.CompletedProcess([], 0, stdout='{"id": "env-gone"}', stderr=""), False),
+        (subprocess.CompletedProcess([], 1, stdout="", stderr="Error: Forbidden Access\n"), False),
+    ],
+)
+def test_deleted_environment_leaves_only_service_accounts_to_destroy(tmp_path, monkeypatch, describe, expected):
+    (tmp_path / "terraform.tfstate").write_text(CORE_STATE, encoding="utf-8")
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[1] == "environment":
+            return describe
+        return subprocess.CompletedProcess(cmd, 0, stdout=CORE_RESOURCES if cmd[2] == "list" else "")
+
+    monkeypatch.setattr(destroy.subprocess, "run", fake_run)
+
+    assert destroy.release_deleted_environment(tmp_path) is expected
+    removed = [cmd[3:] for cmd in calls if cmd[:3] == ["terraform", "state", "rm"]]
+    if not expected:
+        assert removed == []
+        return
+    assert removed == [
+        [
+            "confluent_environment.staging[0]",
+            "confluent_kafka_cluster.standard",
+            "confluent_api_key.app-manager-kafka-api-key",
+            "confluent_kafka_acl.app-manager-read-on-topic[0]",
+            "confluent_role_binding.rtce-reader-developer-read[0]",
+        ]
+    ]
+
+
+def test_brought_environment_is_never_released(tmp_path, monkeypatch):
+    """An existing environment's ID sits in a data source, not a managed resource, so it is left alone."""
+    (tmp_path / "terraform.tfstate").write_text(
+        '{"resources": [{"mode": "data", "type": "confluent_environment", "name": "existing",'
+        ' "instances": [{"attributes": {"id": "env-mine"}}]}]}',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(destroy.subprocess, "run", lambda *a, **k: pytest.fail("ran a command"))
+
+    assert destroy.release_deleted_environment(tmp_path) is False
+
+
+def test_core_checks_for_a_deleted_environment_before_destroying(tmp_path, monkeypatch):
+    _deployment(tmp_path, monkeypatch)
+    order = []
+    monkeypatch.setattr(destroy, "release_deleted_environment", lambda env_path: order.append("release") or False)
+    monkeypatch.setattr(destroy, "run_terraform_destroy", lambda env_path: order.append(env_path.name) or True)
+
+    destroy.main()
+
+    assert order == ["airline-demo", "release", "core"]
