@@ -132,6 +132,66 @@ def release_provider_integration(env_path: Path) -> bool:
     return True
 
 
+# When core's environment was deleted outside Terraform (in the Console, or by an org
+# cleanup), everything inside it went with it, including the Kafka API key the ACLs
+# authenticate with, so refreshing them fails with 401 before destroy deletes anything.
+# The service accounts belong to the organization and outlive the environment, so they
+# stay in state for destroy to delete.
+KEPT_AFTER_ENVIRONMENT = ("confluent_service_account.", "random_id.")
+
+
+def _created_environment_id(env_path: Path) -> str:
+    """The ID of the environment core created (not one the user brought), from its state file, else ""."""
+    try:
+        state = json.loads((env_path / "terraform.tfstate").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    for resource in state.get("resources", []):
+        if resource.get("mode") == "managed" and resource.get("type") == "confluent_environment":
+            for instance in resource.get("instances", []):
+                if env_id := instance.get("attributes", {}).get("id"):
+                    return env_id
+    return ""
+
+
+def release_deleted_environment(env_path: Path) -> bool:
+    """Drop core's environment-scoped resources from state when Confluent says the environment is gone.
+
+    Only a "not found" answer counts: any other failure (network, permissions) leaves state alone,
+    so a live environment is never forgotten while it keeps running.
+    """
+    env_id = _created_environment_id(env_path)
+    if not env_id:
+        return False
+    described = subprocess.run(
+        [processes.exe("confluent"), "environment", "describe", env_id, "-o", "json"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if described.returncode == 0 or "not found" not in (described.stderr + described.stdout).lower():
+        return False
+
+    listed = subprocess.run(
+        [processes.exe("terraform"), "state", "list"],
+        cwd=env_path,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if listed.returncode != 0:
+        return False
+    gone = [r for r in listed.stdout.split() if not r.startswith(("data.", *KEPT_AFTER_ENVIRONMENT))]
+    if not gone:
+        return False
+
+    print(f"  ⚠ Environment {env_id} was already deleted, and everything in it with it; destroying what's left")
+    removed = subprocess.run([processes.exe("terraform"), "state", "rm", *gone], cwd=env_path)
+    return removed.returncode == 0
+
+
 def _cleanup_mcp(root: Path) -> None:
     """Remove MCP server config and registration if MCP was installed."""
     mcp_env = root / "terraform" / "core" / "confluent-mcp.env"
@@ -492,6 +552,8 @@ def main():
             continue
 
         print(f"\n→ Destroying {env}...")
+        if env == "core":
+            release_deleted_environment(env_path)
         destroyed = run_terraform_destroy(env_path)
         if destroyed and env == "agentic-pit-decisions":
             _cleanup_pit_decisions(root)
