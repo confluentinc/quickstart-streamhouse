@@ -12,7 +12,7 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 
 # Dependencies first, so code changes reuse the cached dependency layer.
-COPY pyproject.toml uv.lock .python-version README.md LICENSE ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY scripts/ ./scripts/

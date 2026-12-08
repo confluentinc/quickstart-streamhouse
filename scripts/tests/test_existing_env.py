@@ -11,7 +11,7 @@ from dotenv import dotenv_values
 
 from scripts import deploy, destroy, existing_env, setup_rtce
 
-CORE = Path(__file__).parent.parent / "terraform" / "core"
+CORE = Path(__file__).parents[2] / "terraform" / "core"
 
 
 def _tf(name):

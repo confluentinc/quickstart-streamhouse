@@ -27,7 +27,7 @@ from scripts.pit_decisions.sql_shell import (
     strip_leading_comments,
 )
 
-REFERENCE_DIR = Path(__file__).resolve().parents[2] / "docs" / "agentic-pit-decisions" / "sql"
+REFERENCE_DIR = Path(__file__).resolve().parents[3] / "docs" / "agentic-pit-decisions" / "sql"
 REFERENCE_SQL = sorted(REFERENCE_DIR.glob("*.sql"))
 TEMPORARY_REFERENCE_SQL = {"granite_tire_forecast.sql"}
 DURABLE_REFERENCE_SQL = [path for path in REFERENCE_SQL if path.name not in TEMPORARY_REFERENCE_SQL]

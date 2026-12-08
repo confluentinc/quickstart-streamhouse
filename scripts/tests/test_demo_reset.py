@@ -8,7 +8,7 @@ import pytest
 
 from scripts import airport_datagen, demo_reset
 
-SQL = Path(__file__).parent.parent / "terraform" / "airline-demo" / "sql"
+SQL = Path(__file__).parents[2] / "terraform" / "airline-demo" / "sql"
 STATEMENTS = {  # every statement deploy creates, by name, with its SQL file
     "airport-table-flight-status": "20",
     "airport-table-passenger-itineraries": "21",

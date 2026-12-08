@@ -4,7 +4,7 @@ The only copy of the profile (it used to live in the browser): the generator str
 its readings to the flight_telemetry topic, and the live map draws from them. Each plane takes off at
 RUNWAY_KT, speeds up to cruise over CLIMB_MIN, cruises, and slows back to RUNWAY_KT
 over the last DESCENT_MIN. A late arrival circles at the top of its descent until it
-can land at its estimated time. tests/test_flight_profile.py compares the readings
+can land at its estimated time. scripts/tests/test_flight_profile.py compares the readings
 against a fixture captured from the original browser profile.
 """
 

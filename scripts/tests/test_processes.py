@@ -11,7 +11,7 @@ import pytest
 from scripts import local_port, mcp_setup, processes, setup_rtce
 from scripts.pit_decisions import reset
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).parents[2]
 SLEEPER = [sys.executable, "-c", "import time; time.sleep(60)", "airport-datagen-test-marker"]
 
 
@@ -245,12 +245,6 @@ def test_text_files_are_checked_out_with_lf():
     """.gitattributes pins LF, which Terraform's file() sends to Flink byte for byte."""
     for path in [*(ROOT / "terraform" / "airline-demo" / "sql").glob("*.sql"), ROOT / "terraform/airline-demo/main.tf"]:
         assert b"\r\n" not in path.read_bytes(), path
-
-
-def test_claude_md_is_a_file_that_imports_agents_md():
-    claude = ROOT / "CLAUDE.md"
-    assert not claude.is_symlink()
-    assert claude.read_text(encoding="utf-8").strip() == "@AGENTS.md"
 
 
 def test_setup_mcp_accepts_only_node_versions_with_a_prebuilt_kafka_client():

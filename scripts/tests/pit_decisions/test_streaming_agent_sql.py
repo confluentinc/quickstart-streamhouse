@@ -1,6 +1,6 @@
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SQL = "docs/agentic-pit-decisions/sql"
 WALKTHROUGH = "docs/agentic-pit-decisions/walkthrough.md"
 # (source, marker): each statement the walkthrough has attendees paste.

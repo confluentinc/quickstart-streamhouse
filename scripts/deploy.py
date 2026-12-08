@@ -1083,6 +1083,19 @@ def _preflight_always_on() -> None:
         != 0
     ):
         sys.exit("Docker is installed but not running. Start Docker Desktop and rerun.")
+    if (
+        subprocess.run(
+            [processes.exe("docker"), "buildx", "version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        ).returncode
+        != 0
+    ):
+        # The image's ignore file is terraform/always-on/Dockerfile.dockerignore, which only BuildKit reads;
+        # without it the build would send credentials.env and terraform state into the image.
+        sys.exit("--always-on needs Docker 23 or newer (BuildKit). Update Docker Desktop and rerun.")
     identity = subprocess.run(
         [processes.exe("aws"), "sts", "get-caller-identity", "--output", "json"],
         capture_output=True,
@@ -1506,6 +1519,8 @@ def _push_image(root, region: str) -> str:
         build = [
             processes.exe("docker"),
             "build",
+            "-f",
+            str(root / "terraform" / "always-on" / "Dockerfile"),
             "--platform",
             "linux/amd64",
             "--provenance=false",

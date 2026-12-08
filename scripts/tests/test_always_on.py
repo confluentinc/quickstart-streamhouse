@@ -3,12 +3,12 @@
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).parents[2]
 TF = ROOT / "terraform/always-on"
 
 
 def test_image_never_contains_credentials():
-    ignored = (ROOT / ".dockerignore").read_text(encoding="utf-8").split()
+    ignored = (TF / "Dockerfile.dockerignore").read_text(encoding="utf-8").split()
     assert {"credentials.env", "tmp/", "terraform/", ".git/"} <= set(ignored)
 
 
@@ -81,7 +81,7 @@ def test_flight_board_is_a_lambda_behind_a_public_function_url():
 
 
 def test_image_carries_the_lambda_web_adapter():
-    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    dockerfile = (TF / "Dockerfile").read_text(encoding="utf-8")
     assert re.search(r"aws-lambda-adapter:\d+\.\d+\.\d+ /lambda-adapter /opt/extensions/lambda-adapter", dockerfile)
 
 
@@ -277,6 +277,17 @@ def _aws(monkeypatch, decisions=None, simulate_code=0, caller="arn:aws:iam::1:us
     monkeypatch.setattr(deploy.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(deploy.subprocess, "run", fake_run)
     return runs
+
+
+def test_preflight_stops_without_buildkit(monkeypatch):
+    monkeypatch.setattr(deploy.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        deploy.subprocess,
+        "run",
+        lambda cmd, **kw: _completed(cmd, "", 1 if cmd[:3] == ["docker", "buildx", "version"] else 0),
+    )
+    with pytest.raises(SystemExit, match="BuildKit"):
+        deploy._preflight_always_on({"TF_VAR_aws_tableflow_access_key": "AKIA"})
 
 
 def test_preflight_stops_when_iam_roles_are_denied(monkeypatch):

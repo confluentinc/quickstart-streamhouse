@@ -10,7 +10,7 @@ import pytest
 
 from scripts import airport_datagen, demo_reset, deploy, setup_rtce, workshop_checks
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).parents[2]
 SQL = ROOT / "terraform" / "airline-demo" / "sql"
 GUIDE = ROOT / "docs" / "flight-disruptions" / "workshop.md"
 UTC = "SET 'sql.local-time-zone' = 'UTC';"

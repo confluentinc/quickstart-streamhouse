@@ -8,7 +8,7 @@ from dotenv import dotenv_values
 from scripts import deploy, destroy
 from scripts.pit_decisions.reset import is_lab_statement
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def _select(

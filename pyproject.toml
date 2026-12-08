@@ -67,13 +67,14 @@ exclude = [
     "/.git",
     "/.github",
     "/terraform",
+    "/scripts/tests",
     "*.pyc",
     "__pycache__",
 ]
 
 # One command covers the whole suite: `uv run pytest`.
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["scripts/tests"]
 python_files = ["test-*.py", "test_*.py"]
 addopts = "-q"
 

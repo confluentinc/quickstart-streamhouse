@@ -6,7 +6,7 @@ from pathlib import Path
 
 from scripts import airport_datagen, deploy, setup_rtce
 
-DEMO = Path(__file__).parent.parent / "terraform" / "airline-demo"
+DEMO = Path(__file__).parents[2] / "terraform" / "airline-demo"
 SQL = DEMO / "sql"
 
 

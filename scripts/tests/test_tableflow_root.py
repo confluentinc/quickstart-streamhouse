@@ -5,7 +5,7 @@ from pathlib import Path
 from scripts import deploy, destroy
 from scripts.tfvars import generate_core_tfvars_content
 
-TF = Path(__file__).parent.parent / "terraform"
+TF = Path(__file__).parents[2] / "terraform"
 
 
 def _declares_aws(root: str) -> bool:
@@ -73,7 +73,7 @@ def test_destroy_takes_tableflow_down_before_airline_demo():
 
 
 def test_the_replace_hint_points_at_the_tableflow_root():
-    src = (Path(__file__).parent.parent / "scripts/deploy.py").read_text(encoding="utf-8")
+    src = (Path(__file__).parents[2] / "scripts/deploy.py").read_text(encoding="utf-8")
     assert "-chdir=terraform/tableflow" in src and "-chdir=terraform/airline-demo apply" not in src
 
 

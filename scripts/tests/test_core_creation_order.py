@@ -7,7 +7,7 @@ failed with 403 and an EnvironmentAdmin couldn't delete the service accounts (40
 import re
 from pathlib import Path
 
-MAIN = Path(__file__).resolve().parents[1] / "terraform" / "core" / "main.tf"
+MAIN = Path(__file__).resolve().parents[2] / "terraform" / "core" / "main.tf"
 
 
 def _block(kind: str, name: str) -> str:
