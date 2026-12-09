@@ -1,57 +1,19 @@
 # Present the always-on demo from your laptop
 
-You don't need to deploy anything or clone this repository: the [always-on demo](./always-on.md) runs around the clock.
+You don't need to deploy anything, clone this repository, or have a Claude account: the [always-on demo](./always-on.md) runs around the clock, and its flight board has a setup page for presenters.
 
-## 1. Get the presenter card
+1. **Get the board's address and password** from the operator, by direct message.
+2. **Open the flight board** and sign in with any username and that password.
+3. **Open Presenter setup** (the link next to **Live** in the header, or the board's address followed by `/presenter`). It shows this deployment's read-only RTCE key and copy-ready commands to:
+   - connect Claude Code, Gemini CLI, or Codex CLI to the Real-Time Context Engine;
+   - run a Lightning query with `curl` (or PowerShell's `Invoke-RestMethod` on Windows).
+4. **Open Confluent Cloud** from the same page with your own login, once the operator has given you access to the environment.
 
-Ask the operator for the presenter card by direct message. It's a block like this; keep it out of shared channels and screen shares.
-
-```bash
-export APP_URL='https://....lambda-url.us-east-1.on.aws/'
-export APP_PASSWORD='...'
-export ENV_ID='env-...'
-export CLUSTER_ID='lkc-...'
-export MCP_URL='https://mcp.us-east-1.aws.confluent.cloud/mcp/v1/context-engine/organizations/.../environments/env-.../kafka-clusters/lkc-...'
-export TOKEN='...'   # the read-only RTCE key, already base64-encoded for Basic auth
-```
-
-Paste it into your terminal. On Windows PowerShell, paste the card's PowerShell version, which sets `$env:APP_URL`, `$env:TOKEN`, and so on.
-
-## 2. Open the dashboard
-
-Open `APP_URL` in a browser and sign in with `APP_PASSWORD`. For the Confluent Cloud side, sign in to [confluent.cloud](https://confluent.cloud) with your own login and open the environment `ENV_ID` (the operator grants you access first).
-
-## 3. Connect Claude Code to RTCE
-
-```bash
-claude mcp add -s user --transport http confluent-streamhouse-rtce "$MCP_URL" --header "Authorization: Basic $TOKEN"
-```
-
-PowerShell: replace `"$MCP_URL"` with `$env:MCP_URL` and `$TOKEN` with `$($env:TOKEN)`.
-
-Restart Claude Code, run `/mcp` to check it shows **connected**, then ask: *"Which flights into SFO are delayed right now, and how many passengers will miss their connection?"*
-
-## 4. Run a Lightning query with curl
-
-```bash
-curl -sS -X POST https://sql.us-east-1.aws.confluent.cloud/query/v1alpha1 \
-  -H "Authorization: Basic $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"catalog_name": "'"$ENV_ID"'", "database_name": "'"$CLUSTER_ID"'",
-       "query": "SELECT * FROM `flight_impact` WHERE delay_minutes >= 15 LIMIT 10"}'
-```
-
-PowerShell:
-
-```powershell
-$Body = @{ catalog_name = $env:ENV_ID; database_name = $env:CLUSTER_ID; query = 'SELECT * FROM `flight_impact` WHERE delay_minutes >= 15 LIMIT 10' } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri https://sql.us-east-1.aws.confluent.cloud/query/v1alpha1 -Headers @{ Authorization = "Basic $env:TOKEN" } -ContentType 'application/json' -Body $Body
-```
-
-Change the table in the query to `flight_status`, `passenger_state`, or `hotel_inventory`. Every query returns at most 200 rows.
+The setup page reads the deployment's own settings, so it's always current: when the operator rotates the key or redeploys, reload it and run the step 3 command again. Keep the key off shared screens.
 
 ---
 
-## For the operator: make the presenter card
+## For the operator
 
 On the machine that deployed the demo, from the repository root:
 
@@ -59,4 +21,4 @@ On the machine that deployed the demo, from the repository root:
 uv run presenter-card
 ```
 
-It prints the card for macOS/Linux and for PowerShell from `tmp/always-on-card.env` and `terraform/core`'s outputs. Send it by direct message, and add each presenter's email to `DEMO_USER_EMAILS` (see [Changing users](./always-on.md#changing-users)) so they can open the environment.
+It prints the board's address, its Presenter setup page, and the password, from `tmp/always-on-card.env`. Send them to each presenter by direct message. To let a presenter open the environment in Confluent Cloud, add their email to `DEMO_USER_EMAILS` (see [Changing users](./always-on.md#changing-users)).

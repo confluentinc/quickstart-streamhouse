@@ -115,6 +115,6 @@ This destroys `terraform/always-on` first (the Quick Topic, datasets, data sourc
 
 ## Tell the users
 
-Presenters follow the [presenter guide](./presenter-guide.md): the flight board, Claude Code over RTCE, and Lightning queries with curl, from their own laptop. Send each one the output of `uv run presenter-card` by direct message.
+Presenters follow the [presenter guide](./presenter-guide.md). The flight board has a **Presenter setup** page (`/presenter`, behind the board's password) with the RTCE key and copy-ready commands for Claude Code, Gemini CLI, Codex CLI, and Lightning queries with `curl`, built from the deployment's own settings, so it's always current. Send each presenter the output of `uv run presenter-card` (the board's address and password) by direct message.
 
 Anyone can follow the [workshop](./workshop.md) in this environment, but pasting its SQL as written replaces the shared pipeline's tables (the statements use `CREATE OR ALTER`), and the flight board and the agent stop working. Use new table names, such as `my_passenger_state`, in every statement you paste.

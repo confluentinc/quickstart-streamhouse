@@ -15,6 +15,7 @@ import argparse
 import base64
 import hashlib
 import hmac
+import html
 import json
 import os
 import secrets
@@ -79,7 +80,14 @@ class Deployment:
         secret = os.environ.get(rtce._CRED_SECRET)
         if env_id and cluster_id and region and key and secret:  # running on AWS: no credentials.env
             self._rtce_key, self._rtce_secret = key, secret
-            self._infra = {"cloud": "aws", "env_id": env_id, "cluster_id": cluster_id, "region": region, "org_id": ""}
+            org_id = os.environ.get("STREAMHOUSE_ORGANIZATION_ID", "")
+            self._infra = {
+                "cloud": "aws",
+                "env_id": env_id,
+                "cluster_id": cluster_id,
+                "region": region,
+                "org_id": org_id,
+            }
             return
         creds_file = rtce._find_credentials_file()
         creds = rtce._load_env_file(creds_file)
@@ -609,6 +617,7 @@ cursor:pointer;background:linear-gradient(90deg,#22d3ee,#60a5fa 50%,#a78bfa)}
 .error{color:#fb7185;margin:0 0 12px}
 </style></head><body>
 <form method="post" action="/login">
+<input type="hidden" name="next" value="%NEXT%">
 <img src="/static/river-air-logo.svg" alt="River Air">
 <h1>River Air flight board</h1>
 %ERROR%<label for="password">Password</label>
@@ -616,12 +625,15 @@ cursor:pointer;background:linear-gradient(90deg,#22d3ee,#60a5fa 50%,#a78bfa)}
 <button type="submit">Sign in</button>
 </form></body></html>"""
 PUBLIC_PATHS = {"/static/river-air-logo.svg"}
+# Where sign-in may send people back to. Anything else goes to the board, so the form can't redirect off-site.
+SIGN_IN_RETURNS = {"/", "/presenter"}
 
 
-def _login_page(error: str = "") -> Response:
+def _login_page(error: str = "", next_path: str = "/") -> Response:
     message = f'<p class="error">{error}</p>' if error else ""
+    next_path = next_path if next_path in SIGN_IN_RETURNS else "/"
     return Response(
-        LOGIN_PAGE.replace("%ERROR%", message),
+        LOGIN_PAGE.replace("%ERROR%", message).replace("%NEXT%", next_path),
         status_code=401 if error else 200,
         media_type="text/html",
         headers={"Cache-Control": "no-store"},
@@ -655,8 +667,10 @@ async def require_app_password(request: Request, call_next):
     path = request.url.path
     if request.method == "POST" and path == "/login":
         form = parse_qs((await request.body()).decode("utf-8", errors="replace"))
+        next_path = form.get("next", ["/"])[0]
+        next_path = next_path if next_path in SIGN_IN_RETURNS else "/"
         if _same(form.get("password", [""])[0], expected):
-            response = Response(status_code=303, headers={"Location": "/"})
+            response = Response(status_code=303, headers={"Location": next_path})
             response.set_cookie(
                 SESSION_COOKIE,
                 _session_token(expected),
@@ -667,7 +681,7 @@ async def require_app_password(request: Request, call_next):
                 samesite="lax",
             )
             return response
-        return _login_page("Wrong password")
+        return _login_page("Wrong password", next_path)
     if path == "/logout":
         response = Response(status_code=303, headers={"Location": "/"})
         response.delete_cookie(SESSION_COOKIE, path="/")
@@ -685,7 +699,7 @@ async def require_app_password(request: Request, call_next):
         and not path.startswith("/api/")
         and (path == "/" or "text/html" in request.headers.get("accept", ""))
     ):
-        return _login_page()
+        return _login_page(next_path=path)
     headers = {"WWW-Authenticate": 'Basic realm="River Air"'}
     if path.startswith("/api/"):
         return Response('{"detail": "Sign in"}', status_code=401, media_type="application/json", headers=headers)
@@ -695,6 +709,32 @@ async def require_app_password(request: Request, call_next):
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html")
+
+
+@app.api_route("/presenter", methods=["GET", "HEAD"])  # HEAD: the board shows its link when the page exists
+def presenter(request: Request):
+    """Presenter setup for the always-on demo: the RTCE key and copy-ready commands, from this deployment's own
+    settings, so the page is always current and goes away with the deployment. Served only behind the board's
+    password (APP_PASSWORD): a local board without one has no page, since its presenter has the checkout."""
+    if not os.environ.get("APP_PASSWORD"):
+        raise HTTPException(status_code=404, detail="Not found")
+    deployment._load_rtce()
+    infra = deployment._infra
+    key, secret = deployment._rtce_key, deployment._rtce_secret
+    values = {
+        "ENV_ID": infra["env_id"],
+        "CLUSTER_ID": infra["cluster_id"],
+        "REGION": infra["region"],
+        "RTCE_KEY": key,
+        "RTCE_SECRET": secret,
+        "MCP_URL": rtce._mcp_url(infra) if infra.get("org_id") else "(redeploy to show the MCP URL)",
+        "TOKEN": base64.b64encode(f"{key}:{secret}".encode()).decode(),
+        "LIGHTNING_URL": deployment.lightning_url,
+    }
+    page = (STATIC / "presenter.html").read_text(encoding="utf-8")
+    for name, value in values.items():
+        page = page.replace("{{" + name + "}}", html.escape(value, quote=True))
+    return Response(page, media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
