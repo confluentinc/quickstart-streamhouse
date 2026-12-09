@@ -25,15 +25,9 @@ locals {
     label => try(local.core.resource_name_fixed, false) ? upper("${local.name}-${label}") : "${local.name}-${label}"
   }
 
-  # Demo 3's S3/Glue path needs both the toggle AND AWS Tableflow creds in core.
-  # Leave the creds empty and this cleanly skips instead of failing terraform
-  # apply. aws_tableflow_credentials_present is a boolean, not a secret, but
-  # Terraform marks it sensitive anyway since it's derived from
-  # var.aws_tableflow_access_key — nonsensitive() is needed because
-  # count/for_each can't take a sensitive value. try() treats a core state from
-  # before this output existed as "no creds", so plan and destroy still work.
-  # Deploy applies this root only outside the workshop, when the creds are present.
-  analytics_enabled = var.enable_analytics && try(nonsensitive(local.core.aws_tableflow_credentials_present), false)
+  # Demo 3's S3/Glue path, on the AWS CLI's identity. Deploy applies this root only outside the workshop,
+  # for --always-on or a --with-labs deploy that chose Demo 3, so the toggle is only for turning it off here.
+  analytics_enabled = var.enable_analytics
 
   # Always-on mode also syncs the offers to Iceberg, so the history includes recovery time.
   tableflow_topics = var.continuous ? distinct(concat(var.tableflow_topics, ["passenger_recommendations"])) : var.tableflow_topics

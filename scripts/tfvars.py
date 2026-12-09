@@ -72,15 +72,12 @@ def generate_core_tfvars_content(
     deployment_name: str | None = None,
     environment_name: str | None = None,
     cluster_type: str | None = None,
-    aws_tableflow_access_key: str | None = None,
-    aws_tableflow_secret_key: str | None = None,
-    aws_tableflow_session_token: str | None = None,
 ) -> str:
     """
     Generate terraform.tfvars content for the (AWS-only) core module.
 
-    The Tableflow AWS credentials are optional: when omitted, everything else
-    still deploys and the Tableflow S3+Glue analytics path is skipped.
+    It holds no AWS credentials: terraform/tableflow and terraform/always-on use
+    the AWS CLI's identity.
 
     Args:
         region: AWS region
@@ -92,9 +89,6 @@ def generate_core_tfvars_content(
         environment_name: Base name for just the environment, cluster, and compute pool
             (optional, defaults to deployment_name)
         cluster_type: Kafka cluster type, standard or dedicated (optional, defaults to standard)
-        aws_tableflow_access_key: AWS access key for the Tableflow S3/Glue path (optional)
-        aws_tableflow_secret_key: AWS secret key for the Tableflow S3/Glue path (optional)
-        aws_tableflow_session_token: AWS session token for Tableflow (optional, for ASIA* temp creds)
 
     Returns:
         Formatted terraform.tfvars content
@@ -113,12 +107,6 @@ confluent_cloud_api_secret = "{api_secret}"
     if cluster_type:
         content += f'kafka_cluster_type = "{cluster_type}"\n'
 
-    if aws_tableflow_access_key and aws_tableflow_secret_key:
-        content += f'aws_tableflow_access_key = "{aws_tableflow_access_key}"\n'
-        content += f'aws_tableflow_secret_key = "{aws_tableflow_secret_key}"\n'
-        if aws_tableflow_session_token:
-            content += f'aws_tableflow_session_token = "{aws_tableflow_session_token}"\n'
-
     return content
 
 
@@ -127,8 +115,8 @@ def write_tfvars_for_deployment(root: Path, region: str, creds: dict[str, str], 
     Write terraform.tfvars for the core module (AWS-only, airline demo).
 
     airline-demo and tableflow need no tfvars of their own — they inherit everything
-    from core via terraform_remote_state. Deploy applies tableflow only when core has
-    AWS Tableflow credentials outside the workshop.
+    from core via terraform_remote_state. Deploy applies tableflow only outside the
+    workshop, for --always-on or a --with-labs deploy that chose Demo 3.
 
     Args:
         root: Project root directory
@@ -150,9 +138,6 @@ def write_tfvars_for_deployment(root: Path, region: str, creds: dict[str, str], 
         deployment_name=get_credential_value(creds, "deployment_name"),
         environment_name=get_credential_value(creds, "environment_name"),
         cluster_type=kafka_cluster_type(region, get_credential_value(creds, "kafka_cluster_type")),
-        aws_tableflow_access_key=get_credential_value(creds, "aws_tableflow_access_key"),
-        aws_tableflow_secret_key=get_credential_value(creds, "aws_tableflow_secret_key"),
-        aws_tableflow_session_token=get_credential_value(creds, "aws_tableflow_session_token"),
     )
     if not write_tfvars_file(core_tfvars_path, content):
         raise SystemExit(f"✗ Could not write {core_tfvars_path}; fix the folder permissions and re-run deploy.")

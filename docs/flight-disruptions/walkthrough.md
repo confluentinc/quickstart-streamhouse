@@ -98,9 +98,9 @@ Then **close PowerShell and open a new window**, so it finds the new tools.
 > This repository deploys to AWS `us-east-1` on a Standard Kafka cluster. To use another region, set `TF_VAR_cloud_region` in `credentials.env` before deploying. A region deploys a Dedicated cluster (1 CKU) when `DEDICATED_CLUSTER_REGIONS` in [tfvars.py](../../scripts/tfvars.py) lists it (`us-west-2` does), or when you set `TF_VAR_kafka_cluster_type=dedicated`. Dedicated adds the hotel webhook connector; Standard has none, so the generator publishes hotel availability straight to Kafka. Changing the type of an existing deployment replaces its cluster.
 
 - **Confluent Cloud** account with rights to create environments, clusters, Flink pools, and API keys.
-- **AWS credentials** (optional) power the Tableflow S3/Glue analytics scene. Run
-  `uv run api-keys create` to auto-generate credentials. Without them, everything else still
-  deploys, the recovery agent included.
+- **The AWS CLI, signed in** (optional), for the Tableflow S3/Glue and Athena scene. Deploy uses its
+  identity (`aws login`, `aws sso login`, or a profile) and copies no AWS keys. Without it, or if you
+  answer no when deploy asks, everything else still deploys, the recovery agent included.
 
 ## Deploy the Demo
 
@@ -119,7 +119,7 @@ source tables, `passenger_state`, `flight_impact`, and Tableflow to S3/Glue when
 uv run deploy --with-labs
 ```
 
-`--with-labs` builds the whole demo. Without it, deploy builds only the [workshop](./workshop.md)'s starting point. It asks which lab to deploy (choose **Agentic Airline Operations** or **Both**), then asks for your Confluent Cloud login if you aren't signed in (it reuses the Cloud API key in `credentials.env`, or creates one), optional AWS credentials, and which coding agent should get the RTCE MCP server. After Terraform finishes, it publishes 30 days of history and today's flights, starts a 90-minute live stream in the background, enables RTCE and Lightning on the demo topics, and offers to start the app at http://127.0.0.1:8000. Later, run `uv run airport-app` to restart the app, `uv run airport-datagen` to restart the scene, or `uv run setup-rtce` to re-register the MCP server.
+`--with-labs` builds the whole demo. Without it, deploy builds only the [workshop](./workshop.md)'s starting point. It asks which lab to deploy (choose **Agentic Airline Operations** or **Both**), then asks for your Confluent Cloud login if you aren't signed in (it reuses the Cloud API key in `credentials.env`, or creates one), whether you want to demo Tableflow and Athena (default no; say yes to deploy them on your AWS CLI identity), and which coding agent should get the RTCE MCP server. After Terraform finishes, it publishes 30 days of history and today's flights, starts a 90-minute live stream in the background, enables RTCE and Lightning on the demo topics, and offers to start the app at http://127.0.0.1:8000. Later, run `uv run airport-app` to restart the app, `uv run airport-datagen` to restart the scene, or `uv run setup-rtce` to re-register the MCP server.
 
 > [!NOTE]
 >
@@ -166,8 +166,8 @@ Tables and to a connected agent through RTCE/MCP, and enables Tableflow for Iceb
   lacks `DeveloperRead` for the reader SA.
 - **`queryData` errors on missing args** — pass **all** of `topic_name`, `query`, and
   `max_result_rows`. `getMetadata` takes a single `topic_name` string.
-- **Tableflow topics not listed** — Tableflow needs AWS credentials in core
-  (`aws_tableflow_access_key`) and `enable_analytics = true` in `terraform/tableflow`.
+- **Tableflow topics not listed** — rerun `uv run deploy --with-labs` signed in to the AWS CLI
+  and answer yes to Tableflow and Athena (saved as `DEMO_TABLEFLOW=true` in `credentials.env`).
 - **Targeted Terraform change** — never `apply` the full stack for a targeted change; use `-target`.
 
 </details>
