@@ -37,7 +37,7 @@ In this workshop, you deploy a **Streamhouse** on Confluent Cloud: an architectu
 
 #### Step 1 — Create your Confluent Cloud account
 
-1. Go to the **[Confluent Cloud sign-up page](https://cnfl.io/learnwithcflt)**.
+1. Go to the **[Confluent Cloud sign-up page](https://www.confluent.io/confluent-cloud/tryfree/?utm_campaign=tm.plg_cd.fy26-streamhouse_buildersday_q42026&utm_source=slide&utm_medium=event)**.
 2. Enter your **name**, **work email**, **company**, and a **password**, then accept the terms
    and click **Start Free**.
 3. On first sign-in, an **onboarding wizard** asks a few questions, then offers to create your
