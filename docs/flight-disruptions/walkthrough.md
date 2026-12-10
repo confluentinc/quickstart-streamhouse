@@ -91,6 +91,8 @@ Then **close PowerShell and open a new window**, so it finds the new tools.
 
 **`winget` is not recognized, blocked on your work laptop, or you're on Windows on Arm?** See the Windows prerequisites in the [README](../../README.md#prerequisites).
 
+**Linux:** see the Linux prerequisites in the [README](../../README.md#prerequisites).
+
 ### API keys & access
 
 > [!NOTE]
