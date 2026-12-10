@@ -36,7 +36,6 @@ from .deploy import (
     FLIGHT_DISRUPTIONS,
     LABS,
     WORKSHOP,
-    _export_aws_credentials,
 )
 from .login_checks import ensure_confluent_login
 from .setup_rtce import unregister_rtce_server
@@ -235,8 +234,7 @@ def _envs_to_destroy(lab: str | None, root: Path | None = None) -> list[str]:
 
 
 def _prepare_always_on_destroy(creds: dict) -> None:
-    """terraform/always-on's variables need values even to destroy, and its AWS provider needs credentials."""
-    _export_aws_credentials(creds)
+    """terraform/always-on's variables need values even to destroy. Its AWS provider uses the AWS CLI identity."""
     os.environ.setdefault("TF_VAR_image_uri", "destroy")
     os.environ.setdefault("TF_VAR_rtce_api_key", creds.get("CONFLUENT_RTCE_API_KEY") or "destroy")
     os.environ.setdefault("TF_VAR_rtce_api_secret", creds.get("CONFLUENT_RTCE_API_SECRET") or "destroy")

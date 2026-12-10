@@ -423,3 +423,7 @@ refresh();
 window.setInterval(onePending(refresh), 2500);
 window.setInterval(onePending(() => Promise.all([refreshFlight(), renderPassenger()])), 2500);
 window.setInterval(tickLiveDot, 1000);
+// The presenter setup page exists only on a password-protected (always-on) board.
+fetch("/presenter", { method: "HEAD" })
+  .then((r) => { if (r.ok) $("presenter-link").hidden = false; })
+  .catch(() => {});

@@ -21,3 +21,22 @@ def _utf8_when_redirected() -> None:
 
 
 _utf8_when_redirected()
+
+
+def _trust_os_certificates() -> None:
+    """Verify HTTPS with the operating system's certificate store (macOS Keychain, Windows store), not certifi's.
+
+    Corporate laptops behind a TLS-inspecting proxy (Zscaler and the like) trust the company's root certificate
+    only in the OS store, so Python's own list failed Lightning, Schema Registry and Confluent API calls with
+    CERTIFICATE_VERIFY_FAILED while the browser, Confluent CLI and Terraform worked. This covers urllib, requests
+    and httpx in every entry point, because each one imports this package first.
+    """
+    try:
+        import truststore
+
+        truststore.inject_into_ssl()
+    except Exception:  # a missing or broken OS store must not stop the tools; certifi still works
+        pass
+
+
+_trust_os_certificates()

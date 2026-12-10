@@ -14,7 +14,7 @@
 
 - The repository's usual [prerequisites](../../README.md#prerequisites) and a Confluent login (`confluent login` for SSO users).
 - [Docker](https://www.docker.com), **running**. Deploy builds the demo image and pushes it to Amazon ECR.
-- The [AWS CLI](https://aws.amazon.com/cli/) with credentials that can create IAM roles and policies (`iam:CreateRole`, `iam:PutRolePolicy`, `iam:AttachRolePolicy`, `iam:CreatePolicy`, `iam:PassRole`). Deploy checks this before it creates anything. It also asks for the AWS credentials Tableflow uses, saved in `credentials.env`.
+- The [AWS CLI](https://aws.amazon.com/cli/), signed in (`aws login`, `aws sso login`, or a profile) as an identity that can create IAM roles and policies (`iam:CreateRole`, `iam:PutRolePolicy`, `iam:AttachRolePolicy`, `iam:CreatePolicy`, `iam:PassRole`). Deploy checks this before it creates anything. Terraform, Tableflow's AWS side, and the image push all run as this identity; deploy copies no AWS keys, so a session that refreshes itself (as `aws login`'s does) works for the whole deploy. Tableflow is always on in always-on mode.
 - An [Amazon Quick](https://aws.amazon.com/quick/) subscription in the AWS account, and a Quick user for each demo user who should ask questions in Quick. Deploy finds them by email in Quick's identity region (`us-east-1`), and never creates or changes the subscription, which the whole account shares. Each Quick user is a paid seat; without any, deploy skips Quick and everything else still deploys.
 - The demo users' email addresses, which deploy asks for the first time and keeps in `credentials.env` as `DEMO_USER_EMAILS` (comma-separated).
 
@@ -114,5 +114,7 @@ uv run destroy
 This destroys `terraform/always-on` first (the Quick Topic, datasets, data source, and Athena workgroup with it, but never the account's Quick subscription or Quick users), then the labs and the core environment, and deletes the card.
 
 ## Tell the users
+
+Presenters follow the [presenter guide](./presenter-guide.md). The flight board has a **Presenter setup** page (`/presenter`, behind the board's password) with the RTCE key and copy-ready commands for Claude Code, Gemini CLI, Codex CLI, and Lightning queries with `curl`, built from the deployment's own settings, so it's always current. Send each presenter the output of `uv run presenter-card` (the board's address and password) by direct message.
 
 Anyone can follow the [workshop](./workshop.md) in this environment, but pasting its SQL as written replaces the shared pipeline's tables (the statements use `CREATE OR ALTER`), and the flight board and the agent stop working. Use new table names, such as `my_passenger_state`, in every statement you paste.

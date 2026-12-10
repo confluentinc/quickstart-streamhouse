@@ -24,6 +24,7 @@ dependencies = [
     "tomlkit>=0.13.0",
     "fastapi>=0.110.0,<1.0",
     "uvicorn[standard]>=0.29.0,<1.0",
+    "truststore>=0.10",
 ]
 
 [dependency-groups]
@@ -43,6 +44,7 @@ api-keys = "scripts.workshop_key_manager:main"
 airport-app = "scripts.airport_app:main"
 workshop-status = "scripts.workshop_checks:main"
 reset-demo-2 = "scripts.demo_reset:main"
+presenter-card = "scripts.presenter_card:main"
 # Agentic Pit Decisions lab
 f1-race = "scripts.pit_decisions.race:main"
 f1-pitwall = "scripts.pit_decisions.pitwall.app:main"

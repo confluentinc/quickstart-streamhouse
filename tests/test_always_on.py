@@ -241,16 +241,22 @@ def test_grant_demo_users_binds_only_missing_roles(monkeypatch):
     ]
 
 
-def test_preflight_stops_without_aws_credentials(monkeypatch):
+def test_preflight_stops_without_an_aws_cli_identity(monkeypatch):
+    def fake_run(cmd, **kwargs):
+        if cmd[:3] == ["aws", "sts", "get-caller-identity"]:
+            return _completed(cmd, "", 255)
+        return _completed(cmd)
+
     monkeypatch.setattr(deploy.shutil, "which", lambda name: f"/usr/bin/{name}")
-    with pytest.raises(SystemExit, match="AWS credentials"):
-        deploy._preflight_always_on({"TF_VAR_aws_tableflow_access_key": ""})
+    monkeypatch.setattr(deploy.subprocess, "run", fake_run)
+    with pytest.raises(SystemExit, match="aws login"):
+        deploy._preflight_always_on()
 
 
 def test_preflight_stops_without_docker(monkeypatch):
     monkeypatch.setattr(deploy.shutil, "which", lambda name: None if name == "docker" else f"/usr/bin/{name}")
     with pytest.raises(SystemExit, match="docker"):
-        deploy._preflight_always_on({"TF_VAR_aws_tableflow_access_key": "AKIA"})
+        deploy._preflight_always_on()
 
 
 def _aws(monkeypatch, decisions=None, simulate_code=0, caller="arn:aws:iam::1:user/me"):
@@ -276,19 +282,19 @@ def _aws(monkeypatch, decisions=None, simulate_code=0, caller="arn:aws:iam::1:us
 def test_preflight_stops_when_iam_roles_are_denied(monkeypatch):
     _aws(monkeypatch, {"iam:CreateRole": "implicitDeny"})
     with pytest.raises(SystemExit, match="iam:CreateRole"):
-        deploy._preflight_always_on({"TF_VAR_aws_tableflow_access_key": "AKIA..."})
+        deploy._preflight_always_on()
 
 
 def test_preflight_simulates_the_role_behind_an_assumed_role_session(monkeypatch):
     runs = _aws(monkeypatch, caller="arn:aws:sts::1:assumed-role/Admin/me@x.io")
-    deploy._preflight_always_on({"TF_VAR_aws_tableflow_access_key": "ASIA"})
+    deploy._preflight_always_on()
     simulate = next(cmd for cmd in runs if cmd[:3] == ["aws", "iam", "simulate-principal-policy"])
     assert simulate[simulate.index("--policy-source-arn") + 1] == "arn:aws:iam::1:role/aws-reserved/sso/Admin"
 
 
 def test_preflight_continues_when_the_simulation_is_denied(monkeypatch, capsys):
     _aws(monkeypatch, simulate_code=254)
-    deploy._preflight_always_on({"TF_VAR_aws_tableflow_access_key": "AKIA"})
+    deploy._preflight_always_on()
     assert "couldn't check" in capsys.readouterr().out
 
 
@@ -346,9 +352,8 @@ def _interactive(monkeypatch, tmp_path, text, ready):
     monkeypatch.setattr(deploy, "generate_confluent_api_keys", lambda prefix: ("NEWKEY", "new-secret"))
     monkeypatch.setattr(deploy, "prompt_with_default", lambda text, default="", **k: default or "x")
     monkeypatch.setattr(deploy, "prompt_yes_no", lambda text, default=True: ready if "Ready" in text else False)
-    monkeypatch.setattr(deploy, "_prompt_aws_credentials", lambda *a: None)
-    monkeypatch.setattr(deploy, "_export_aws_credentials", lambda creds: None)
-    monkeypatch.setattr(deploy, "_preflight_always_on", lambda creds: None)
+    monkeypatch.setattr(deploy, "_ask_tableflow", lambda *a: pytest.fail("always-on asked about Tableflow"))
+    monkeypatch.setattr(deploy, "_preflight_always_on", lambda: None)
     monkeypatch.setattr(deploy, "_deploy", lambda *a: pytest.fail("deployed"))
     return creds_file
 
@@ -690,7 +695,7 @@ def test_always_on_outputs_the_quick_users_it_shared_with():
 def test_preflight_warns_and_skips_quick_when_quick_actions_are_denied(monkeypatch, capsys):
     monkeypatch.delenv(deploy.QUICK_DENIED, raising=False)
     _aws(monkeypatch, {"quicksight:CreateTopic": "implicitDeny"})
-    deploy._preflight_always_on({"TF_VAR_aws_tableflow_access_key": "AKIA"})  # no SystemExit
+    deploy._preflight_always_on()  # no SystemExit
     assert deploy.os.environ[deploy.QUICK_DENIED] == "1"
     assert "quicksight:CreateTopic" in capsys.readouterr().out
     monkeypatch.delenv(deploy.QUICK_DENIED)

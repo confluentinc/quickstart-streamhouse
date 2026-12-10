@@ -100,6 +100,29 @@ brew install --cask confluent-cli
 
 </details>
 
+<details>
+<summary>for Linux</summary>
+
+1. Install the tools. These commands are for Ubuntu and Debian; `sudo` asks for your password.
+
+    ```bash
+    sudo apt-get update && sudo apt-get install -y git curl unzip gnupg procps lsof
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    curl -sL --http1.1 https://cnfl.io/cli | sh -s -- -b "$HOME/.local/bin"
+    curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor --yes -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
+    sudo apt-get update && sudo apt-get install -y terraform
+    ```
+
+2. Close the terminal and open a new one, so it finds `uv` and `confluent` in `~/.local/bin`.
+
+**Problems?**
+
+- **Fedora, RHEL, or another distribution:** install Git with your package manager (`sudo dnf install -y git procps-ng lsof`), Terraform from [its install page](https://developer.hashicorp.com/terraform/install) (its dnf repository serves only current Fedora releases; on older ones use the page's binary download), and run the `uv` and `confluent` lines above as they are.
+- **`confluent: command not found` in a new terminal:** run `export PATH="$HOME/.local/bin:$PATH"`, and add that line to `~/.bashrc` to keep it.
+
+</details>
+
 Check that each tool prints a version:
 
 ```bash
@@ -664,6 +687,14 @@ winget install --id Anthropic.ClaudeCode -e --source winget
 ```
 
 Then open a new PowerShell window in the `quickstart-streamhouse` folder.
+
+On Linux:
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+Then open a new terminal in the `quickstart-streamhouse` folder.
 
 </details>
 

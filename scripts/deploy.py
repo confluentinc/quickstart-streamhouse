@@ -116,6 +116,14 @@ ALWAYS_ON_NAME = "river-air-demo"  # TF_VAR_deployment_name when none is saved
 DEMO_USER_EMAILS = "DEMO_USER_EMAILS"  # credentials.env: the demo users (invited by hand), comma-separated
 DEMO_USER_ROLE = "EnvironmentAdmin"
 ALWAYS_ON_CARD = "tmp/always-on-card.env"
+# Demo 3 (Tableflow to S3/Glue, Athena): always on for --always-on; a --with-labs deploy asks, and saves the answer.
+DEMO_TABLEFLOW = "DEMO_TABLEFLOW"
+# Older deploys copied the AWS credentials here; deploy now removes them and uses the AWS CLI identity.
+COPIED_AWS_KEYS = (
+    "TF_VAR_aws_tableflow_access_key",
+    "TF_VAR_aws_tableflow_secret_key",
+    "TF_VAR_aws_tableflow_session_token",
+)
 # Amazon Quick over the Tableflow history (terraform/always-on/quick.tf). Quick users live in the account's identity
 # region, whatever region the demo runs in; deploy shares Quick with the demo users who have one.
 QUICK_IDENTITY_REGION = "us-east-1"
@@ -141,30 +149,48 @@ _pending_writes: dict = {}
 _write_failed: bool = False
 
 
-def _detect_ambient_aws_credentials() -> tuple[str, str, str] | None:
-    """Resolve AWS credentials via boto3's standard chain (env vars, `aws sso
-    login` cache, shared config/profile, IMDS, ...). Returns
-    (access_key, secret_key, session_token) — session_token is "" when the
-    credentials aren't temporary — or None if nothing resolves.
+def _aws_identity() -> dict | None:
+    """The AWS CLI's signed-in identity ({"Account": ..., "Arn": ...}), or None when there is none.
 
-    Preferred over asking the user to paste one in: a temporary session
-    token is a long (~300-400 char) string, and pasting that into a plain
-    terminal prompt can freeze some terminals. Most people running this
-    already have valid AWS credentials in their shell (SSO login, env vars,
-    a profile), so this picks those up directly instead.
+    Deploy never copies AWS credentials: Terraform, the aws CLI, and docker login all use the same identity
+    (`aws login`, `aws sso login`, a profile, or environment variables), refreshed as they need it.
     """
-    try:
-        import boto3
-
-        resolved = boto3.Session().get_credentials()
-        if resolved is None:
-            return None
-        frozen = resolved.get_frozen_credentials()
-        if not frozen.access_key or not frozen.secret_key:
-            return None
-        return frozen.access_key, frozen.secret_key, frozen.token or ""
-    except Exception:
+    if not shutil.which("aws"):
         return None
+    try:
+        identity = subprocess.run(
+            [processes.exe("aws"), "sts", "get-caller-identity", "--output", "json"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if identity.returncode != 0:
+        return None
+    try:
+        return json.loads(identity.stdout or "{}") or None
+    except ValueError:
+        return None
+
+
+def _forget_copied_aws_credentials(creds_file, creds: dict) -> None:
+    """Remove the AWS keys an older deploy copied into credentials.env. They meant Tableflow was on, so keep that."""
+    saved = [key for key in COPIED_AWS_KEYS if (creds.get(key) or "").strip()]
+    if not saved:
+        return
+    if not creds.get(DEMO_TABLEFLOW):
+        _save_env_safe(creds_file, DEMO_TABLEFLOW, "true")
+        creds[DEMO_TABLEFLOW] = "true"
+    for key in saved:
+        try:
+            unset_key(str(creds_file), key)
+        except OSError:
+            pass  # Windows: a locked file; the keys are unused from now on anyway
+        creds.pop(key, None)
+    print("✓ Removed the AWS keys an older deploy saved in credentials.env: deploy now uses your AWS CLI identity.")
 
 
 def _save_env_safe(creds_file, key: str, value: str) -> None:
@@ -405,12 +431,13 @@ def _targets(labs: list[str], tableflow: bool = False) -> list[str]:
     return [*roots, "tableflow"] if tableflow and FLIGHT_DISRUPTIONS in labs else roots
 
 
-def _tableflow_on(labs: list[str], workshop: bool, creds: dict) -> bool:
-    """True when this deploy builds Demo 3's Tableflow path: Flight Disruptions outside the workshop, with Tableflow
-    AWS creds. Only terraform/tableflow declares the AWS provider, so no workshop deploy ever downloads it."""
+def _tableflow_on(labs: list[str], workshop: bool, creds: dict, always_on: bool = False) -> bool:
+    """True when this deploy builds Demo 3's Tableflow path: Flight Disruptions outside the workshop, always for
+    --always-on, and for --with-labs when the presenter chose it (DEMO_TABLEFLOW). Only terraform/tableflow declares
+    the AWS provider, so no workshop deploy ever downloads it."""
     enabled = creds.get("TF_VAR_enable_analytics") or os.environ.get("TF_VAR_enable_analytics") or "true"
-    has_creds = bool((creds.get("TF_VAR_aws_tableflow_access_key") or "").strip())
-    return FLIGHT_DISRUPTIONS in labs and not workshop and has_creds and enabled.strip().lower() != "false"
+    chosen = always_on or (creds.get(DEMO_TABLEFLOW) or "").strip().lower() == "true"
+    return FLIGHT_DISRUPTIONS in labs and not workshop and chosen and enabled.strip().lower() != "false"
 
 
 def _has_resources(state: Path) -> bool:
@@ -579,13 +606,15 @@ def main():
         )
         if always_on:
             _save_always_on(creds_file, creds)
+        _forget_copied_aws_credentials(creds_file, creds)
         _flush_pending_writes(creds_file)
         if always_on:
-            _export_aws_credentials(creds)
-            _preflight_always_on(creds)
+            _preflight_always_on()
+        elif _tableflow_on(labs, workshop, creds) and not _aws_identity():
+            sys.exit(f"{DEMO_TABLEFLOW}=true needs an AWS CLI identity: sign in (`aws login`) and rerun.")
         ensure_confluent_login(creds)
         _existing_environment(args, creds_file, creds, labs, workshop, interactive=False)
-        targets = _targets(labs, _tableflow_on(labs, workshop, creds))
+        targets = _targets(labs, _tableflow_on(labs, workshop, creds, always_on))
         print(
             f"✓ Credentials loaded. Region: {region}. Deploying: {', '.join(targets)}"
             f"{' (workshop)' if workshop else ''}\n"
@@ -643,8 +672,9 @@ def main():
     _save_env_safe(creds_file, "TF_VAR_confluent_cloud_api_secret", api_secret)
 
     # Both labs' agents run on a Confluent-hosted model; only Flight Disruptions has a Tableflow scene.
-    if flights and not workshop:
-        _prompt_aws_credentials(creds_file, creds)
+    _forget_copied_aws_credentials(creds_file, creds)
+    if flights and not workshop and not always_on:
+        _ask_tableflow(creds_file, creds)
     if always_on:
         _ask_demo_emails(creds_file, creds)
 
@@ -654,11 +684,10 @@ def main():
     if not workshop:
         final_creds.pop(WORKSHOP, None)  # Windows: a leftover the cleanup couldn't remove from a locked file
     if always_on:
-        _export_aws_credentials(final_creds)
-        _preflight_always_on(final_creds)
-    targets = _targets(labs, _tableflow_on(labs, workshop, final_creds))
+        _preflight_always_on()
+    targets = _targets(labs, _tableflow_on(labs, workshop, final_creds, always_on))
     if flights and not workshop:  # the full demo and always-on: presenters and operators
-        analytics_state = "ENABLED" if "tableflow" in targets else "skipped (no Tableflow AWS creds)"
+        analytics_state = "ENABLED" if "tableflow" in targets else "skipped"
         print(f"\nTableflow S3/Glue analytics (Demo 3): {analytics_state}")
     if always_on:
         print(f"Always-on: then terraform/always-on, and {DEMO_USER_ROLE} for {len(_demo_emails(final_creds))} users")
@@ -710,53 +739,28 @@ def main():
         print("Start it later with: uv run airport-app")
 
 
-def _prompt_aws_credentials(creds_file, creds: dict) -> None:
-    """Ask for the optional AWS credentials and save them to credentials.env.
+def _ask_tableflow(creds_file, creds: dict) -> None:
+    """Ask a --with-labs presenter whether to demo Tableflow and Athena (Demo 3), and save the answer.
 
-    AWS credentials power the Tableflow S3/Glue analytics path (Demo 3) and are OPTIONAL.
-    Try the ambient AWS credential chain first: pasting a long temporary
-    session token into a plain terminal prompt can freeze some terminals,
-    and most people running this already have valid AWS creds in their
-    shell (`aws sso login`, env vars, a profile).
+    It's optional and off unless they say yes (their last answer is the default on a rerun). It runs on the AWS
+    CLI's identity, which deploy never copies; without one, Demo 3 is skipped without asking.
     """
-    print(
-        "\nAWS credentials power the Tableflow S3/Glue analytics path (Demo 3)."
-        "\nThey're optional — without them, everything else still deploys, the recovery agent included."
-    )
-    access_key = secret_key = token = ""
-    ambient = _detect_ambient_aws_credentials()
-    if ambient:
-        detected_key, detected_secret, detected_token = ambient
-        masked = f"{detected_key[:4]}...{detected_key[-4:]}" if len(detected_key) > 8 else detected_key
-        if prompt_yes_no(f"Detected AWS credentials in your environment ({masked}). Use these?", default=True):
-            access_key, secret_key, token = detected_key, detected_secret, detected_token
-
-    if not access_key:
-        access_key = prompt_with_default(
-            "AWS Access Key (optional)",
-            creds.get("TF_VAR_aws_tableflow_access_key", ""),
-            required=False,
+    identity = _aws_identity()
+    if not identity:
+        print(
+            "\nTableflow and Athena (Demo 3) are skipped: there's no AWS CLI identity (`aws sts get-caller-identity`"
+            " failed). To demo them, sign in with `aws login` (or `aws sso login`) and rerun."
         )
-        if access_key:
-            secret_key = prompt_with_default(
-                "AWS Secret Key", creds.get("TF_VAR_aws_tableflow_secret_key", ""), secret=True
-            )
-            if access_key.startswith("ASIA"):
-                print(
-                    "Temporary credentials need a session token too — that's a long string (300-400 chars) "
-                    "that can freeze some terminals on paste. If it does, Ctrl-C and re-run after setting "
-                    f"{_env_hint('AWS_SESSION_TOKEN')} (and AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY) in your shell, "
-                    "so this can auto-detect it instead of needing it pasted here."
-                )
-                token = prompt_with_default(
-                    "AWS Session Token (temp creds)", creds.get("TF_VAR_aws_tableflow_session_token", ""), secret=True
-                )
-
-    if access_key and secret_key:
-        _save_env_safe(creds_file, "TF_VAR_aws_tableflow_access_key", access_key)
-        _save_env_safe(creds_file, "TF_VAR_aws_tableflow_secret_key", secret_key)
-        if token:
-            _save_env_safe(creds_file, "TF_VAR_aws_tableflow_session_token", token)
+        answer = False
+    else:
+        print(
+            f"\nTableflow and Athena (Demo 3) deploy into AWS account {identity.get('Account', '?')} as your AWS CLI"
+            f" identity ({identity.get('Arn', '?')})."
+        )
+        saved = (creds.get(DEMO_TABLEFLOW) or "").strip().lower() == "true"
+        answer = prompt_yes_no("If you want to demo Tableflow and Athena, say yes. Deploy them?", default=saved)
+    _save_env_safe(creds_file, DEMO_TABLEFLOW, "true" if answer else "false")
+    creds[DEMO_TABLEFLOW] = "true" if answer else "false"
 
 
 def _sign_in(creds_file, creds: dict) -> None:
@@ -1065,32 +1069,13 @@ def _run_datagen(root, agent: bool, history: bool = True, speed: float = 1.0, st
 # ---------------------------------------------------------------------------
 
 
-def _export_aws_credentials(creds: dict) -> None:
-    """Without ambient AWS credentials, hand the saved Tableflow ones to the aws CLI, docker login, and Terraform."""
-    if _detect_ambient_aws_credentials():
-        return
-    key = (creds.get("TF_VAR_aws_tableflow_access_key") or "").strip()
-    secret = (creds.get("TF_VAR_aws_tableflow_secret_key") or "").strip()
-    if not (key and secret):
-        return
-    os.environ["AWS_ACCESS_KEY_ID"], os.environ["AWS_SECRET_ACCESS_KEY"] = key, secret
-    token = (creds.get("TF_VAR_aws_tableflow_session_token") or "").strip()
-    if token:
-        os.environ["AWS_SESSION_TOKEN"] = token
-    else:
-        os.environ.pop("AWS_SESSION_TOKEN", None)
+def _preflight_always_on() -> None:
+    """Stop before anything is created when the always-on deploy can't finish on this machine or AWS account.
 
-
-def _preflight_always_on(creds: dict) -> None:
-    """Stop before anything is created when the always-on deploy can't finish on this machine or AWS account."""
+    Everything on AWS runs as the AWS CLI's identity; deploy copies no AWS credentials."""
     missing = [tool for tool in ("docker", "aws") if not shutil.which(tool)]
     if missing:
         sys.exit(f"--always-on needs {' and '.join(missing)} on your PATH to build and push the demo image.")
-    if not (creds.get("TF_VAR_aws_tableflow_access_key") or "").strip():
-        sys.exit(
-            "--always-on needs AWS credentials (TF_VAR_aws_tableflow_access_key in credentials.env): "
-            "it runs the demo on AWS and always deploys Tableflow. Rerun `uv run deploy --always-on` and enter them."
-        )
     if (
         subprocess.run(
             [processes.exe("docker"), "info"], capture_output=True, text=True, encoding="utf-8", errors="replace"
@@ -1107,7 +1092,10 @@ def _preflight_always_on(creds: dict) -> None:
         errors="replace",
     )
     if identity.returncode != 0:
-        sys.exit(f"`aws sts get-caller-identity` failed, so the AWS credentials don't work:\n{identity.stderr.strip()}")
+        sys.exit(
+            "--always-on runs on your AWS CLI identity, and `aws sts get-caller-identity` failed. Sign in with "
+            f"`aws login` (or `aws sso login`) and rerun:\n{identity.stderr.strip()}"
+        )
     caller = json.loads(identity.stdout or "{}").get("Arn", "")
 
     # simulate-principal-policy needs the IAM role behind an assumed-role session (SSO roles have a path).
@@ -1407,7 +1395,7 @@ def _prepare_quick(root, infra: dict[str, str], emails: list[str]) -> list[str]:
     state = root / "terraform" / "tableflow" / "terraform.tfstate"
     database = (run_terraform_output(state) if state.exists() else {}).get("glue_database", "")
     if not database:
-        print("⚠ Tableflow isn't deployed (no AWS credentials for it), so Quick is skipped.")
+        print("⚠ Tableflow isn't deployed, so Quick is skipped.")
         return previous
     if not _wait_for_glue_tables(infra["region"], database, QUICK_TABLES, stop=lambda: bool(_tableflow_errors(infra))):
         failed = _tableflow_errors(infra)

@@ -97,6 +97,8 @@ code { color: #cdd7ff; background: var(--panel-2); padding: 1px 5px; border-radi
   color: var(--ok); background: rgba(52, 211, 153, .09); border: 1px solid rgba(52, 211, 153, .32);
 }
 .live-pill:has(.stale) { color: var(--tight); background: rgba(251, 191, 36, .09); border-color: rgba(251, 191, 36, .32); }
+.presenter-link { color: var(--accent); font: 600 12.5px var(--font-sans); text-decoration: none; padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 999px; }
+.presenter-link:hover { border-color: var(--accent); }
 
 .counts { display: flex; gap: 12px; }
 .count {

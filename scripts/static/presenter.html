@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>River Air presenter setup</title>
+  <link rel="icon" type="image/svg+xml" href="/static/river-air-logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@600;700&display=swap">
+  <!-- Filled in by airport_app.presenter() from the deployment's own settings; served only behind the board's password. -->
+  <style>
+    :root {
+      --bg: #050912; --panel: #0c1428; --line: rgba(148, 163, 184, .24); --text: #eaf0fb; --muted: #93a1c0;
+      --accent: #38bdf8; --code: #070d1c; --warn: #fbbf24;
+      --sans: Inter, ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; min-width: 0; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); overflow-x: clip; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 28px max(4vw, 16px) 48px; }
+    header { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+    .brand { display: flex; gap: 14px; align-items: center; }
+    .brand img { width: 44px; height: 44px; }
+    h1 { font: 700 clamp(24px, 3.4vw, 34px)/1.1 "Space Grotesk", var(--sans); letter-spacing: -.02em; margin: 0; }
+    .sub { margin: 4px 0 0; color: var(--muted); }
+    .back { color: var(--accent); font-weight: 600; text-decoration: none; }
+    .note { border: 1px solid rgba(251, 191, 36, .45); color: #fde68a; border-radius: 10px; padding: 10px 14px; margin: 0 0 22px; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+    .wide { grid-column: 1 / -1; }
+    h2 { font: 700 19px/1.25 "Space Grotesk", var(--sans); margin: 0 0 4px; display: flex; gap: 10px; align-items: center; }
+    .n { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--bg); font-size: 14px; flex: none; }
+    .hint { color: var(--muted); margin: 0 0 14px; }
+    dl { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; margin: 0; }
+    dt { color: var(--muted); font-weight: 600; font-size: 13.5px; }
+    dd { margin: 0; font: 13.5px/1.4 var(--mono); overflow-wrap: anywhere; }
+    button { font: 500 13px var(--sans); cursor: pointer; }
+    .copy { min-height: 34px; min-width: 70px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); }
+    .copy:hover { border-color: var(--accent); color: var(--accent); }
+    .copy.done { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+    button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+    .tab { min-height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); }
+    .tab[aria-selected="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .cmd { position: relative; margin: 0 0 12px; }
+    .cmd pre { margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 14px 94px 14px 16px;
+      font: 12.5px/1.6 var(--mono); color: #cdd7ff; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .cmd .copy { position: absolute; top: 8px; right: 8px; background: var(--panel); }
+    ol { margin: 0; padding-left: 20px; } li { margin: 0 0 6px; }
+    code { font: 12.5px var(--mono); color: #cdd7ff; }
+    .btn { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 9px; font-weight: 600; text-decoration: none;
+      color: var(--bg); background: linear-gradient(90deg, #22d3ee, #60a5fa 50%, #a78bfa); margin: 0 0 14px; }
+    @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 560px) { dl { grid-template-columns: minmax(0, 1fr) auto; } dt { grid-column: 1 / -1; margin-top: 6px; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <img src="/static/river-air-logo.svg" alt="">
+      <div>
+        <h1>Presenter setup</h1>
+        <p class="sub">Present the always-on demo from your own laptop. Nothing to deploy or clone.</p>
+      </div>
+    </div>
+    <a class="back" href="/">Back to the flight board</a>
+  </header>
+  <p class="note">This page shows a read-only data key. Keep it off shared screens, and give the board's password only to presenters, by direct message.</p>
+
+  <div class="grid">
+    <section class="panel">
+      <h2><span class="n">1</span>Confluent Cloud</h2>
+      <p class="hint">Sign in with your own login. The operator gives you access to the environment.</p>
+      <a class="btn" href="https://confluent.cloud/environments/{{ENV_ID}}" target="_blank" rel="noopener">Open the environment</a>
+      <dl>
+        <dt>Environment</dt><dd id="v-env">{{ENV_ID}}</dd><button class="copy" data-copy="v-env">Copy</button>
+        <dt>Cluster</dt><dd id="v-cluster">{{CLUSTER_ID}}</dd><button class="copy" data-copy="v-cluster">Copy</button>
+        <dt>Region</dt><dd id="v-region">{{REGION}}</dd><button class="copy" data-copy="v-region">Copy</button>
+      </dl>
+    </section>
+
+    <section class="panel">
+      <h2><span class="n">2</span>Credentials</h2>
+      <p class="hint">A Global key that can only read the demo's topics. Steps 3 and 4 already include it.</p>
+      <dl>
+        <dt>API key</dt><dd id="v-key">{{RTCE_KEY}}</dd><button class="copy" data-copy="v-key">Copy</button>
+        <dt>API secret</dt><dd id="v-secret">{{RTCE_SECRET}}</dd><button class="copy" data-copy="v-secret">Copy</button>
+        <dt>MCP URL</dt><dd id="v-mcp">{{MCP_URL}}</dd><button class="copy" data-copy="v-mcp">Copy</button>
+      </dl>
+    </section>
+
+    <section class="panel">
+      <h2><span class="n">3</span>Connect your coding agent to RTCE</h2>
+      <p class="hint">Paste into a terminal. It registers the demo's Real-Time Context Engine as an MCP server.</p>
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="true" data-group="mcp" data-show="claude">Claude Code</button>
+        <button class="tab" role="tab" aria-selected="false" data-group="mcp" data-show="gemini">Gemini CLI</button>
+        <button class="tab" role="tab" aria-selected="false" data-group="mcp" data-show="codex">Codex CLI</button>
+      </div>
+      <div class="cmd" data-group="mcp" data-name="claude"><pre id="c-claude">claude mcp add -s user --transport http confluent-streamhouse-rtce '{{MCP_URL}}' --header 'Authorization: Basic {{TOKEN}}'</pre><button class="copy" data-copy="c-claude">Copy</button></div>
+      <div class="cmd" data-group="mcp" data-name="gemini" hidden><pre id="c-gemini">gemini mcp add --transport http --scope user --header 'Authorization: Basic {{TOKEN}}' confluent-streamhouse-rtce '{{MCP_URL}}'</pre><button class="copy" data-copy="c-gemini">Copy</button></div>
+      <div class="cmd" data-group="mcp" data-name="codex" hidden><pre id="c-codex"># add to ~/.codex/config.toml
+[mcp_servers.confluent-streamhouse-rtce]
+url = "{{MCP_URL}}"
+http_headers = { "Authorization" = "Basic {{TOKEN}}" }</pre><button class="copy" data-copy="c-codex">Copy</button></div>
+      <ol>
+        <li>Restart the agent. In Claude Code, <code>/mcp</code> shows <b>confluent-streamhouse-rtce</b> as connected.</li>
+        <li>Ask: <i>"Which flights into SFO are delayed right now, and how many passengers will miss their connection?"</i></li>
+        <li>After the demo: <code>claude mcp remove -s user confluent-streamhouse-rtce</code></li>
+      </ol>
+    </section>
+
+    <section class="panel">
+      <h2><span class="n">4</span>Run a Lightning query with curl</h2>
+      <p class="hint">Reads the live tables directly, with no agent: the flights delayed 15 minutes or more.</p>
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="true" data-group="lq" data-show="mac">macOS / Linux</button>
+        <button class="tab" role="tab" aria-selected="false" data-group="lq" data-show="win">Windows PowerShell</button>
+      </div>
+      <div class="cmd" data-group="lq" data-name="mac"><pre id="c-mac">curl -sS -X POST {{LIGHTNING_URL}} \
+  -H 'Authorization: Basic {{TOKEN}}' \
+  -H 'Content-Type: application/json' \
+  -d '{"catalog_name": "{{ENV_ID}}", "database_name": "{{CLUSTER_ID}}",
+       "query": "SELECT * FROM `flight_impact` WHERE delay_minutes >= 15 LIMIT 10"}'</pre><button class="copy" data-copy="c-mac">Copy</button></div>
+      <div class="cmd" data-group="lq" data-name="win" hidden><pre id="c-win">$Body = @{ catalog_name = '{{ENV_ID}}'; database_name = '{{CLUSTER_ID}}'; query = 'SELECT * FROM `flight_impact` WHERE delay_minutes >= 15 LIMIT 10' } | ConvertTo-Json
+(Invoke-RestMethod -Method Post -Uri {{LIGHTNING_URL}} -Headers @{ Authorization = 'Basic {{TOKEN}}' } -ContentType 'application/json' -Body $Body).result.data</pre><button class="copy" data-copy="c-win">Copy</button></div>
+      <p class="hint" style="margin:0">Swap <code>flight_impact</code> for <code>flight_status</code>, <code>passenger_state</code> or <code>hotel_inventory</code>. Every query returns at most 200 rows.</p>
+    </section>
+  </div>
+</div>
+<script>
+{
+  document.querySelectorAll(".copy").forEach((btn) => btn.addEventListener("click", async () => {
+    const el = document.getElementById(btn.dataset.copy);
+    try {
+      await navigator.clipboard.writeText(el.textContent.trim());
+      btn.textContent = "Copied";
+      btn.classList.add("done");
+    } catch (e) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      btn.textContent = "Selected";
+    }
+    setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("done"); }, 1600);
+  }));
+  const show = (group, name) => {
+    document.querySelectorAll(`.tab[data-group="${group}"]`).forEach((t) => t.setAttribute("aria-selected", String(t.dataset.show === name)));
+    document.querySelectorAll(`.cmd[data-group="${group}"]`).forEach((c) => { c.hidden = c.dataset.name !== name; });
+  };
+  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => show(t.dataset.group, t.dataset.show)));
+  if (/Win/i.test(navigator.platform || navigator.userAgent)) show("lq", "win");
+}
+</script>
+</body>
+</html>

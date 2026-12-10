@@ -105,30 +105,6 @@ output "resource_prefix" {
   description = "The resource name prefix used for this deployment"
 }
 
-output "aws_tableflow_access_key" {
-  value     = var.aws_tableflow_access_key
-  sensitive = true
-}
-
-output "aws_tableflow_secret_key" {
-  value     = var.aws_tableflow_secret_key
-  sensitive = true
-}
-
-output "aws_tableflow_session_token" {
-  value     = var.aws_tableflow_session_token
-  sensitive = true
-}
-
-output "aws_tableflow_credentials_present" {
-  value       = var.aws_tableflow_access_key != ""
-  description = "True when AWS credentials for the Tableflow S3/Glue path were supplied — gates terraform/tableflow"
-  # Not actually sensitive (it's a boolean), but Terraform propagates the
-  # sensitive marking from var.aws_tableflow_access_key since the value
-  # is derived from it.
-  sensitive = true
-}
-
 output "resource_name" {
   value       = local.name
   description = "Base name for every named resource: the fixed deployment_name in capitals, or resource_prefix plus the random suffix"

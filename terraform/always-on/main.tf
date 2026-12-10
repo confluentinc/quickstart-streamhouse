@@ -45,6 +45,7 @@ locals {
     STREAMHOUSE_ENVIRONMENT_ID             = local.core.confluent_environment_id
     STREAMHOUSE_CLUSTER_ID                 = local.core.confluent_kafka_cluster_id
     STREAMHOUSE_REGION                     = local.core.cloud_region
+    STREAMHOUSE_ORGANIZATION_ID            = local.core.confluent_organization_id
     CONFLUENT_RTCE_API_KEY                 = var.rtce_api_key
     CONFLUENT_RTCE_API_SECRET              = var.rtce_api_secret
     APP_PASSWORD                           = random_password.app.result
