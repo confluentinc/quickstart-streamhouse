@@ -287,7 +287,7 @@ def test_preflight_stops_without_buildkit(monkeypatch):
         lambda cmd, **kw: _completed(cmd, "", 1 if cmd[:3] == ["docker", "buildx", "version"] else 0),
     )
     with pytest.raises(SystemExit, match="BuildKit"):
-        deploy._preflight_always_on({"TF_VAR_aws_tableflow_access_key": "AKIA"})
+        deploy._preflight_always_on()
 
 
 def test_preflight_stops_when_iam_roles_are_denied(monkeypatch):
