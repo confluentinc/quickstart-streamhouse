@@ -1,0 +1,51 @@
+# Workshop Setup Accelerator spec for workshop logins. Run it with `uv run workshop-logins`, not wsa directly:
+# the wrapper fills in everything below that changes per workshop.
+#
+# Each attendee login (WSA_EMAIL_PATTERN, saved in wsa.env next to this file) gets one empty environment it is
+# EnvironmentAdmin on. Attendees then follow the guides unchanged: `uv run deploy` signs in as the login,
+# finds that environment, and deploys the lab into it.
+wsa_version: ">=0.3.0"
+
+name: quickstart-streamhouse
+description: Streamhouse labs - one Confluent Cloud environment per attendee login
+cloud: AWS # required by wsa; nothing here runs on AWS
+
+account_count: 30 # the wrapper sets this to the attendee count
+
+# Local-copy mode: wsa copies phases/ from this checkout into its run directory.
+phases:
+  - name: accounts
+    scope: per_account
+    path: phases/accounts
+
+terraform_vars:
+  email: "{email}"
+  prefix: "wp{NNN}"
+
+env_vars:
+  - TF_VAR_confluent_cloud_api_key
+  - TF_VAR_confluent_cloud_api_secret
+
+providers:
+  - name: confluent
+    version: ">= 2.0"
+
+tools_required:
+  - name: terraform
+    version: ">= 1.7"
+  - name: op
+    version: ">= 2.0"
+
+# The columns of the handout and the dispenser. The group name "Confluent Cloud" maps the password to wsa's
+# `confluent-cloud` 1Password field: don't rename it.
+credentials:
+  - name: Confluent Cloud
+    fields:
+      - label: Email
+        source: spec
+        value: "{email}"
+      - label: Password
+        source: op
+      - label: Environment ID
+        source: terraform
+        output: environment_id

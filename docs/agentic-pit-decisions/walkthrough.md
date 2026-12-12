@@ -8,6 +8,9 @@ Along the way, you build a small **Streamhouse**: an architecture that continuou
 
 ## Set up Confluent Cloud
 
+> [!TIP]
+> **Given a Confluent Cloud login at the workshop?** Skip this section. Enter that email and password when `uv run deploy` asks for them.
+
 #### Step 1 — Create your Confluent Cloud account
 
 1. Go to the **[Confluent Cloud sign-up page](https://cnfl.io/learnwithcflt)**.

@@ -35,6 +35,9 @@ In this workshop, you deploy a **Streamhouse** on Confluent Cloud: an architectu
 
 ## Set up Confluent Cloud
 
+> [!TIP]
+> **Given a Confluent Cloud login at the workshop?** Skip this section. Enter that email and password when `uv run deploy` asks for them.
+
 #### Step 1 — Create your Confluent Cloud account
 
 1. Go to the **[Confluent Cloud sign-up page](https://www.confluent.io/confluent-cloud/tryfree/?utm_campaign=tm.plg_cd.fy26-streamhouse_buildersday_q42026&utm_source=slide&utm_medium=event)**.

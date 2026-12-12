@@ -30,3 +30,12 @@ def no_real_iam_api(monkeypatch):
     from scripts import destroy
 
     monkeypatch.setattr(destroy, "_iam_api_key", lambda method, key, secret: (None, {}))
+
+
+@pytest.fixture(autouse=True)
+def no_assigned_environment(request, monkeypatch):
+    """Interactive deploy asks the CLI for a workshop login's one environment; tests get none unless they test it."""
+    if request.module.__name__.rsplit(".", 1)[-1] != "test_workshop_logins":
+        from scripts import existing_env
+
+        monkeypatch.setattr(existing_env, "assigned_environment", lambda: "")
