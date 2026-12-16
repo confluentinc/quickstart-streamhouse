@@ -70,7 +70,7 @@ def test_no_email_when_the_cli_context_is_unreadable(monkeypatch):
 def test_deploy_asks_for_the_login_only_when_nothing_signs_in(monkeypatch, tmp_path, signed_in, saved, asked):
     prompts = []
     monkeypatch.setattr(deploy, "check_confluent_login", lambda: signed_in)
-    monkeypatch.setattr(deploy, "prompt_and_save_login", lambda creds_file, creds: prompts.append(1) or True)
+    monkeypatch.setattr(deploy, "prompt_login", lambda: prompts.append(1) or True)
     monkeypatch.setattr(deploy, "ensure_confluent_login", lambda *a, **k: None)
     deploy._sign_in(tmp_path / "credentials.env", dict(saved))
     assert bool(prompts) is asked

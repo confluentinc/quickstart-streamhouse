@@ -205,7 +205,9 @@ def reset(root, flink: Flink, speed: float = 1.0) -> None:
 
     print("Rebuilding the staging tables off screen...")
     os.environ["TF_VAR_enable_recovery_agent"] = "true"
-    if not run_terraform(demo, targets=STAGING_TARGETS + SERVING_TARGETS + WEBHOOK_TARGETS):
+    if not run_terraform(
+        demo, targets=STAGING_TARGETS + SERVING_TARGETS + WEBHOOK_TARGETS, rerun="uv run reset-demo-2"
+    ):
         raise RuntimeError("Rebuilding passenger_state_changes and impacted_passengers failed")
 
     start = airport_datagen._clock(None)

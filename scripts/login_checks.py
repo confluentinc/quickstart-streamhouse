@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from dotenv import dotenv_values, set_key
+from dotenv import dotenv_values, unset_key
 
 from scripts import processes
 from scripts.ui import discard_typeahead, prompt_secret
@@ -85,27 +85,41 @@ def _attempt_login_quiet(email: str, password: str) -> bool:
     return check_confluent_login()
 
 
-def prompt_and_save_login(creds_file, creds: dict) -> bool:
-    """Ask for the Confluent Cloud login and save it to credentials.env for auto-login.
+SAVED_LOGIN = ("CONFLUENT_EMAIL", "CONFLUENT_PASSWORD")  # read for bots and older checkouts; never written
 
-    Saves only after a login succeeds, so a typo is never stored. Returns True if
-    logged in, False if the user skipped or ran out of attempts.
+
+def sso_login() -> bool:
+    """Sign in with Google or SSO through `confluent login --no-browser --save`.
+
+    --no-browser prints a URL to open on any machine and asks for the code it returns, so it also works on a
+    headless VM. --save keeps the refresh token in the CLI's own config. Output isn't captured: the CLI needs
+    the terminal to show the URL and read the code.
+    """
+    try:
+        subprocess.run([processes.exe("confluent"), "login", "--no-browser", "--save"], check=False)
+    except FileNotFoundError:
+        print("  The Confluent CLI is not installed.")
+        return False
+    return check_confluent_login()
+
+
+def prompt_login() -> bool:
+    """Ask for the Confluent Cloud login and sign the CLI in with it.
+
+    The password is never written to credentials.env: `confluent login --save` keeps an encrypted copy in the
+    CLI's config (and the macOS keychain) and signs in again on its own when the session expires.
+    Returns True once signed in.
     """
     print("\nSign in with your Confluent Cloud email and password, or the workshop login you were given.")
-    print("No password because you sign in with Google or SSO? Press Enter, then run `confluent login`.")
+    print("Sign in with Google or SSO instead? Press Enter.")
     for attempt in range(3):
         discard_typeahead()
         email = input("  Confluent Cloud email: ").strip()
         if not email:
-            return False
+            return sso_login()
         password = prompt_secret("  Confluent Cloud password: ")
         if _attempt_login_quiet(email, password):
-            Path(creds_file).touch(exist_ok=True)  # set_key needs the file to exist
-            set_key(str(creds_file), "CONFLUENT_EMAIL", email)
-            set_key(str(creds_file), "CONFLUENT_PASSWORD", password)
-            creds["CONFLUENT_EMAIL"] = email
-            creds["CONFLUENT_PASSWORD"] = password
-            print("  ✓ Signed in. Saved to credentials.env for next time.")
+            print("  ✓ Signed in.")
             return True
         remaining = 2 - attempt
         if remaining:
@@ -113,23 +127,41 @@ def prompt_and_save_login(creds_file, creds: dict) -> bool:
     return False
 
 
-def ensure_confluent_login(creds: dict | None = None, creds_file=None, interactive: bool = False) -> None:
-    """Check CLI login → auto-login from saved creds → (interactive) ask again → exit(1) with instructions.
+def forget_saved_login(creds_file, creds: dict) -> None:
+    """Remove a Confluent password an older deploy saved in credentials.env, once the CLI is signed in.
 
-    With interactive=True and a creds_file, a saved login that no longer works
-    (e.g. after a password change) is asked for again and replaced, instead of
-    failing the run.
+    The CLI keeps its own encrypted copy, so the plain-text one only exposes the password on shared machines.
     """
-    if check_confluent_login():
+    present = [key for key in SAVED_LOGIN if creds.get(key)]
+    if not present or not creds_file or not Path(creds_file).exists():
         return
+    try:
+        for key in present:
+            unset_key(str(creds_file), key)
+    except OSError:  # Windows: a sync client holding the file open; the next run tries again
+        return
+    for key in present:
+        creds.pop(key, None)
+    print("✓ Removed your Confluent password from credentials.env. The Confluent CLI keeps its own encrypted copy.")
+
+
+def ensure_confluent_login(creds: dict | None = None, creds_file=None, interactive: bool = False) -> None:
+    """Check CLI login → auto-login from a saved login → (interactive) ask → exit(1) with instructions.
+
+    With interactive=True and a creds_file, a saved login that no longer works (a changed password) is asked
+    for again, and a plain-text password left in credentials.env by an older deploy is removed.
+    """
     if creds is None:
         creds = dotenv_values(str(Path(__file__).parent.parent / "credentials.env"))
-    if attempt_confluent_auto_login(creds):
+    if check_confluent_login() or attempt_confluent_auto_login(creds) or (interactive and creds_file and _ask(creds)):
+        if interactive and creds_file:
+            forget_saved_login(creds_file, creds)
         return
-    if interactive and creds_file:
-        if creds.get("CONFLUENT_EMAIL"):
-            print("\nThe Confluent Cloud login saved in credentials.env no longer works.")
-        if prompt_and_save_login(creds_file, creds):
-            return
     print("\n✗ Not signed in to Confluent Cloud. Run `confluent login`, then run this command again.")
     sys.exit(1)
+
+
+def _ask(creds: dict) -> bool:
+    if creds.get("CONFLUENT_EMAIL"):
+        print("\nThe Confluent Cloud login saved in credentials.env no longer works.")
+    return prompt_login()

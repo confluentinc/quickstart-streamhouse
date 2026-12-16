@@ -603,12 +603,28 @@ def main():
 
     # Asked last so a failed destroy never costs the user the keys they need to rerun it.
     if not args.testing and creds_file.exists():
-        answer = input("\nAlso delete saved credentials in credentials.env? (y/N): ").strip().lower()
+        answer = input("\nAlso sign out of Confluent Cloud and delete credentials.env? (y/N): ").strip().lower()
         if answer == "y":
             creds_file.unlink()
-            print("✓ Deleted credentials.env")
+            _sign_out()
+            print("✓ Signed out and deleted credentials.env")
         else:
             print("Kept credentials.env")
+
+
+def _sign_out() -> None:
+    """Sign the Confluent CLI out, so a shared workshop machine keeps no one's login."""
+    try:
+        subprocess.run(
+            [processes.exe("confluent"), "logout"],
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 if __name__ == "__main__":

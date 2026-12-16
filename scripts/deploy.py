@@ -68,7 +68,7 @@ from scripts.credentials import (
     generate_confluent_api_keys,
     load_or_create_credentials_file,
 )
-from scripts.login_checks import check_confluent_login, ensure_confluent_login, prompt_and_save_login
+from scripts.login_checks import check_confluent_login, ensure_confluent_login, prompt_login
 from scripts.terraform import get_project_root, run_terraform_output
 from scripts.terraform_runner import run_terraform
 from scripts.tfvars import write_tfvars_for_deployment
@@ -764,13 +764,13 @@ def _ask_tableflow(creds_file, creds: dict) -> None:
 
 
 def _sign_in(creds_file, creds: dict) -> None:
-    """Ask for the Confluent login only when the CLI isn't signed in and none is saved in credentials.env.
+    """Ask for the Confluent login only when the CLI isn't signed in and no older login is saved in credentials.env.
 
     A saved login that stopped working (a changed password) is asked for again by ensure_confluent_login.
     """
     prompted = False
     if not (creds.get("CONFLUENT_EMAIL") and creds.get("CONFLUENT_PASSWORD")) and not check_confluent_login():
-        prompt_and_save_login(creds_file, creds)
+        prompt_login()
         prompted = True
     ensure_confluent_login(creds, creds_file, interactive=not prompted)
 

@@ -258,3 +258,16 @@ def test_core_checks_for_a_deleted_environment_before_destroying(tmp_path, monke
     destroy.main()
 
     assert order == ["airline-demo", "release", "core"]
+
+
+def test_sign_out_runs_confluent_logout_and_never_fails_destroy(monkeypatch):
+    calls = []
+    monkeypatch.setattr(destroy.subprocess, "run", lambda cmd, **kwargs: calls.append(cmd[1:]))
+    destroy._sign_out()
+    assert calls == [["logout"]]
+
+    def missing(cmd, **kwargs):
+        raise FileNotFoundError(cmd[0])
+
+    monkeypatch.setattr(destroy.subprocess, "run", missing)
+    destroy._sign_out()  # no confluent on PATH: destroy still finishes
