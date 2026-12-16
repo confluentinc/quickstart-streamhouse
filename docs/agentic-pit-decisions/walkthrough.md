@@ -40,7 +40,7 @@ Deployment creates three tables for car sensor readings, live race positions, an
 
 1. Open the [Flink UI](https://confluent.cloud/go/flink), select your environment, and open a **SQL workspace**. Set **Catalog** to your environment and **Database** to your cluster using the names printed by `uv run deploy`.
 
-    ![The SQL workspace with Use catalog set to the streamhouse environment and Use database set to its cluster](../images/set-catalog-database.png)
+    <a href="../images/set-catalog-database.png"><img src="../images/set-catalog-database.png" alt="The SQL workspace with Use catalog set to the streamhouse environment and Use database set to its cluster" width="66%"></a>
 
     <details>
     <summary>Optional — Explore the pre-deployed source tables and models</summary>
@@ -123,7 +123,7 @@ Deployment creates three tables for car sensor readings, live race positions, an
     uv run f1-pitwall
     ```
 
-    ![Pit Wall dashboard showing a nominal front-left tire temperature](../images/agentic-pit-decisions/pitwall-nominal.png)
+    <a href="../images/agentic-pit-decisions/pitwall-nominal.png"><img src="../images/agentic-pit-decisions/pitwall-nominal.png" alt="Pit Wall dashboard showing a nominal front-left tire temperature" width="66%"></a>
 
 5. Back in the Flink SQL workspace, verify `car_state` in a new cell. A new row appears every 20 seconds.
 
@@ -251,7 +251,7 @@ Create `pit_strategy_agent` to evaluate the car and race state on every lap and 
     FROM `pit_decisions`;
     ```
 
-    ![Flink query results with streaming pit recommendations](../images/agentic-pit-decisions/pit-decisions-query.png)
+    <a href="../images/agentic-pit-decisions/pit-decisions-query.png"><img src="../images/agentic-pit-decisions/pit-decisions-query.png" alt="Flink query results with streaming pit recommendations" width="66%"></a>
 
 2. Filter for the tire temperature anomaly to inspect the lap 24 pit call.
 
@@ -262,7 +262,7 @@ Create `pit_strategy_agent` to evaluate the car and race state on every lap and 
     WHERE anomaly_tire_temp_fl = true;
     ```
 
-    ![Flink SQL workspace showing the lap 24 PIT NOW row with the agent's full reasoning](../images/agentic-pit-decisions/pit-decisions-anomaly-query.png)
+    <a href="../images/agentic-pit-decisions/pit-decisions-anomaly-query.png"><img src="../images/agentic-pit-decisions/pit-decisions-anomaly-query.png" alt="Flink SQL workspace showing the lap 24 PIT NOW row with the agent's full reasoning" width="66%"></a>
 
     If no rows appear yet, wait until the race passes lap 24 and rerun the query. The race restarts automatically about every 20 minutes.
 
@@ -270,7 +270,7 @@ Create `pit_strategy_agent` to evaluate the car and race state on every lap and 
 
 3. Switch to the Pit Wall dashboard. Both the **Anomaly Detection** and **AI Pit Strategist** panels unlock once `pit_decisions` emits rows.
 
-    ![Pit Wall showing the lap 24 tire anomaly and PIT NOW in the decision feed](../images/agentic-pit-decisions/pitwall-pit-now.png)
+    <a href="../images/agentic-pit-decisions/pitwall-pit-now.png"><img src="../images/agentic-pit-decisions/pitwall-pit-now.png" alt="Pit Wall showing the lap 24 tire anomaly and PIT NOW in the decision feed" width="66%"></a>
 
     Click **Stop** on the two `SELECT` cells when you finish inspecting the results.
 
@@ -282,7 +282,7 @@ Lightning Tables let applications query live topic data and power the Real-Time 
 
     1. Click **+ Enable** in the **Lightning Tables** column.
 
-        ![The cluster's Topics list with + Enable in the Lightning Tables column for car_state and car_telemetry](../images/agentic-pit-decisions/lightning-tables-enable.png)
+        <a href="../images/agentic-pit-decisions/lightning-tables-enable.png"><img src="../images/agentic-pit-decisions/lightning-tables-enable.png" alt="The cluster's Topics list with + Enable in the Lightning Tables column for car_state and car_telemetry" width="66%"></a>
 
     2. Click **Enable** in the confirmation dialog, wait a couple of minutes for setup to finish, and click **Done** when **Lightning Table is enabled** appears.
 
@@ -312,7 +312,7 @@ WHERE lap = 24 LIMIT 1;
 
 At lap 24, the agent recommends switching to `MEDIUM` tires because the front-left tire temperature spiked to ~145°C while the car was in P8.
 
-![Lightning query result for lap 24 showing PIT NOW and MEDIUM](../images/agentic-pit-decisions/lightning-pit-results.png)
+<a href="../images/agentic-pit-decisions/lightning-pit-results.png"><img src="../images/agentic-pit-decisions/lightning-pit-results.png" alt="Lightning query result for lap 24 showing PIT NOW and MEDIUM" width="66%"></a>
 
 </details>
 
@@ -361,7 +361,7 @@ Open a new terminal in `quickstart-streamhouse` after installing.
     What's the front-left tire temperature on car 88 right now?
     ```
 
-    ![Claude answering the front-left tire temperature question by calling the Real-Time Context Engine](../images/agentic-pit-decisions/rtce-cartemp.png)
+    <a href="../images/agentic-pit-decisions/rtce-cartemp.png"><img src="../images/agentic-pit-decisions/rtce-cartemp.png" alt="Claude answering the front-left tire temperature question by calling the Real-Time Context Engine" width="66%"></a>
 
     ```text
     How has the engine temperature been trending over the last few laps?

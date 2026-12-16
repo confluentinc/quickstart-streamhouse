@@ -27,7 +27,7 @@ Choose **Agentic Airline Operations**. Enable Tableflow and Athena if you plan t
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). If the dashboard is closed, start it with `uv run airport-app`.
 
-![River Air dashboard with the live flight map and delays](../images/flight-disruptions/dashboard-workshop.png)
+<a href="../images/flight-disruptions/dashboard-workshop.png"><img src="../images/flight-disruptions/dashboard-workshop.png" alt="River Air dashboard with the live flight map and delays" width="66%"></a>
 
 Restart the live stream with `uv run airport-datagen`.
 
@@ -37,7 +37,7 @@ Restart the live stream with `uv run airport-datagen`.
 2. Select an at-risk passenger on the seat map. Check the two offers under **Passenger recovery** and the live room count under **Hotel options**.
 3. At about 40 minutes, select the sold-out Grand Hyatt offer. The app replaces it with the Hilton. Select the Hilton offer and book it.
 
-![Passenger recovery with two offers and live hotel availability](../images/flight-disruptions/dashboard-passenger-hotel-options.png)
+<a href="../images/flight-disruptions/dashboard-passenger-hotel-options.png"><img src="../images/flight-disruptions/dashboard-passenger-hotel-options.png" alt="Passenger recovery with two offers and live hotel availability" width="66%"></a>
 
 ## Optional Tableflow and Athena Scene
 

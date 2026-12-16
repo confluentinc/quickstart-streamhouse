@@ -43,11 +43,11 @@ Follow the [README prerequisites](../../README.md#prerequisites). Use your works
 
 1. Open [Topics](https://confluent.cloud/go/topics) and select your environment and cluster (`streamhouse-…-cluster`) to view `flight_status`, `passenger_itineraries`, `hotel_inventory`, `flight_telemetry`, and `passenger_recommendations`.
 
-    ![The cluster topics list starting with flight_status](../images/flight-disruptions/topics-view.png)
+    <a href="../images/flight-disruptions/topics-view.png"><img src="../images/flight-disruptions/topics-view.png" alt="The cluster topics list starting with flight_status" width="66%"></a>
 
 2. Click a topic name and open **Messages** to watch keys and values arrive in real time.
 
-    ![The flight_status Messages tab with Message details open](../images/flight-disruptions/topic-exploration.png)
+    <a href="../images/flight-disruptions/topic-exploration.png"><img src="../images/flight-disruptions/topic-exploration.png" alt="The flight_status Messages tab with Message details open" width="66%"></a>
 
 ## Lab 2 — Compute connection risk with Flink
 
@@ -55,7 +55,7 @@ Join each passenger itinerary with the live status of both flights so connection
 
 1. Open the [Flink UI](https://confluent.cloud/go/flink), select your environment, open a **SQL workspace**, and set **Catalog** to your environment and **Database** to your cluster using the names printed by `uv run deploy`.
 
-    ![The SQL workspace with Catalog and Database selected](../images/set-catalog-database.png)
+    <a href="../images/set-catalog-database.png"><img src="../images/set-catalog-database.png" alt="The SQL workspace with Catalog and Database selected" width="66%"></a>
 
 2. Check the five source tables (`flight_status`, `passenger_itineraries`, `hotel_inventory`, `flight_telemetry`, and `passenger_recommendations`).
 
@@ -63,7 +63,7 @@ Join each passenger itinerary with the live status of both flights so connection
     SHOW TABLES;
     ```
 
-    ![SHOW TABLES results listing the five starting tables](../images/flight-disruptions/show-tables.png)
+    <a href="../images/flight-disruptions/show-tables.png"><img src="../images/flight-disruptions/show-tables.png" alt="SHOW TABLES results listing the five starting tables" width="66%"></a>
 
 3. Create `passenger_state` to maintain every passenger's live connection status and flag connections under 45 minutes as `HIGH` risk.
 
@@ -106,8 +106,6 @@ Join each passenger itinerary with the live status of both flights so connection
     LEFT JOIN flight_status onward ON p.connecting_flight_id = onward.`key`;
     ```
 
-    ![Successfully created materialized table passenger_state](../images/flight-disruptions/passenger-state-creation.png)
-
 4. Create `flight_impact` in a new cell to track each flight's delay and count of `HIGH`-risk passengers.
 
     ```sql
@@ -146,8 +144,6 @@ Join each passenger itinerary with the live status of both flights so connection
     ) impact ON f.`key` = impact.inbound_flight_id;
     ```
 
-    ![Successfully created materialized table flight_impact](../images/flight-disruptions/flight-impact-creation.png)
-
 5. Watch RA417's passengers in a new cell. RA417 may still be on time initially, and passengers change from `OK` to `HIGH` as its delay grows.
 
     ```sql
@@ -156,7 +152,7 @@ Join each passenger itinerary with the live status of both flights so connection
     WHERE inbound_flight_id LIKE 'RA417-%';
     ```
 
-    ![Query results from passenger_state showing RA417 passengers and connection risk](../images/flight-disruptions/passenger-state-query.png)
+    <a href="../images/flight-disruptions/passenger-state-query.png"><img src="../images/flight-disruptions/passenger-state-query.png" alt="Query results from passenger_state showing RA417 passengers and connection risk" width="66%"></a>
 
 6. Check RA417 in `flight_impact` in a new cell. You see today's and tomorrow's RA417, and `affected_passengers` climbs as today's delay grows.
 
@@ -166,7 +162,7 @@ Join each passenger itinerary with the live status of both flights so connection
     WHERE `key` LIKE 'RA417-%';
     ```
 
-    ![Query results from flight_impact showing today and tomorrow RA417](../images/flight-disruptions/flight-impact-query.png)
+    <a href="../images/flight-disruptions/flight-impact-query.png"><img src="../images/flight-disruptions/flight-impact-query.png" alt="Query results from flight_impact showing today and tomorrow RA417" width="66%"></a>
 
 > [!NOTE]
 > Click **Stop** in any `SELECT` preview cell once you finish checking results to free up your compute pool. Leave materialized tables running.
@@ -175,11 +171,11 @@ Join each passenger itinerary with the live status of both flights so connection
 
 1. Open [Topics](https://confluent.cloud/go/topics) for your cluster and click **+ Enable** then **Enable** in the **Lightning Tables** column for `flight_status`, `flight_impact`, `hotel_inventory`, `passenger_itineraries`, `passenger_recommendations`, `passenger_state`, and `flight_telemetry`.
 
-    ![Enable Lightning Tables from the Topics list](../images/flight-disruptions/enable-lightning-tables.png)
+    <a href="../images/flight-disruptions/enable-lightning-tables.png"><img src="../images/flight-disruptions/enable-lightning-tables.png" alt="Enable Lightning Tables from the Topics list" width="66%"></a>
 
 2. Wait a couple of minutes until all seven tables show **Active**.
 
-    ![Active Lightning Tables in the Topics list](../images/flight-disruptions/lightning-tables-active.png)
+    <a href="../images/flight-disruptions/lightning-tables-active.png"><img src="../images/flight-disruptions/lightning-tables-active.png" alt="Active Lightning Tables in the Topics list" width="66%"></a>
 
 3. In the cluster sidebar, select **Lightning Tables**, then click **Preview** on the `hotel_inventory` row. Run this query to see the latest room counts and rates.
 
@@ -187,7 +183,7 @@ Join each passenger itinerary with the live status of both flights so connection
     SELECT * FROM `hotel_inventory` ORDER BY as_of DESC LIMIT 10;
     ```
 
-    ![Lightning query showing room counts and rates for three SFO hotels](../images/flight-disruptions/lightning-hotel-results.png)
+    <a href="../images/flight-disruptions/lightning-hotel-results.png"><img src="../images/flight-disruptions/lightning-hotel-results.png" alt="Lightning query showing room counts and rates for three SFO hotels" width="66%"></a>
 
 4. Start the dashboard in a **new terminal** inside `quickstart-streamhouse`. Open [http://127.0.0.1:8000](http://127.0.0.1:8000) and leave the app running.
 
@@ -195,11 +191,11 @@ Join each passenger itinerary with the live status of both flights so connection
     uv run airport-app
     ```
 
-    ![Operations dashboard overview](../images/flight-disruptions/dashboard-workshop.png)
+    <a href="../images/flight-disruptions/dashboard-workshop.png"><img src="../images/flight-disruptions/dashboard-workshop.png" alt="Operations dashboard overview" width="66%"></a>
 
 5. Check **In the air** and **Biggest delays**, then select **RA417** (look under **Day view** if RA417 is still on time). Hover a seat to view its itinerary and watch telemetry update every five seconds, or check that `flight_telemetry` is **Active** on the Topics page if the map says **Waiting for telemetry**.
 
-    ![RA417 seat map and live telemetry](../images/flight-disruptions/dashboard-ra417-workshop.png)
+    <a href="../images/flight-disruptions/dashboard-ra417-workshop.png"><img src="../images/flight-disruptions/dashboard-ra417-workshop.png" alt="RA417 seat map and live telemetry" width="66%"></a>
 
 ## Lab 4 — Build the recovery agent
 
@@ -326,7 +322,7 @@ Build a Flink SQL recovery agent that queries live flights and hotel inventory t
     SHOW AGENTS;
     ```
 
-    ![SHOW AGENTS results](../images/flight-disruptions/show-agents.png)
+    <a href="../images/flight-disruptions/show-agents.png"><img src="../images/flight-disruptions/show-agents.png" alt="SHOW AGENTS results" width="66%"></a>
 
 7. Start the continuous `INSERT` statement, keeping the UTC `SET` line in the same cell. Do not stop or delete this statement.
 
@@ -408,8 +404,6 @@ Build a Flink SQL recovery agent that queries live flights and hotel inventory t
       AND onward.estimated_departure >= inbound.estimated_arrival + INTERVAL '45' MINUTE;
     ```
 
-    ![Running INSERT statement](../images/flight-disruptions/flink-workshop-running.png)
-
 8. Query `passenger_recommendations` for RA417, then stop the `SELECT` preview once you inspect the rows. Offers arrive in waves as passengers reach `HIGH` risk and live lookups finish.
 
     ```sql
@@ -418,19 +412,19 @@ Build a Flink SQL recovery agent that queries live flights and hotel inventory t
     WHERE passenger_id LIKE 'P-____-417-%';
     ```
 
-    ![RA417 recovery offer rows](../images/flight-disruptions/flink-workshop-offers.png)
+    <a href="../images/flight-disruptions/flink-workshop-offers.png"><img src="../images/flight-disruptions/flink-workshop-offers.png" alt="RA417 recovery offer rows" width="66%"></a>
 
 ## Lab 5 — Recover a passenger
 
 1. Open RA417 in the [dashboard app](http://127.0.0.1:8000) and click a `HIGH`-risk seat to view its two offers under **Passenger recovery**.
 
-    ![Hotel options and Passenger recovery with two offers](../images/flight-disruptions/dashboard-passenger-hotel-options.png)
+    <a href="../images/flight-disruptions/dashboard-passenger-hotel-options.png"><img src="../images/flight-disruptions/dashboard-passenger-hotel-options.png" alt="Hotel options and Passenger recovery with two offers" width="66%"></a>
 
 2. Watch the Grand Hyatt’s room count under **Hotel options**. The hotel feed updates every 15 seconds, and the dashboard reads the latest count live through **Lightning Queries** on `hotel_inventory`, so it never books a room that's already gone.
 
 3. Click **Select**, then **Book** when it appears (usually within a minute). If the Grand Hyatt sells out, select the replacement Hilton offer and book it.
 
-    ![Passenger recovery showing the Marriott offer booked and the Grand Hyatt offer closed](../images/flight-disruptions/dashboard-booked-offer.png)
+    <a href="../images/flight-disruptions/dashboard-booked-offer.png"><img src="../images/flight-disruptions/dashboard-booked-offer.png" alt="Passenger recovery showing the Marriott offer booked and the Grand Hyatt offer closed" width="66%"></a>
 
 4. Query `passenger_recommendations` in your SQL workspace to confirm one offer is `BOOKED` and the other is `CLOSED`, then stop the `SELECT` preview.
 
@@ -440,7 +434,7 @@ Build a Flink SQL recovery agent that queries live flights and hotel inventory t
     WHERE passenger_id LIKE 'P-____-417-%' AND status IN ('BOOKED', 'CLOSED');
     ```
 
-    ![Query results showing one BOOKED and one CLOSED offer](../images/flight-disruptions/passenger-hotel-booking.png)
+    <a href="../images/flight-disruptions/passenger-hotel-booking.png"><img src="../images/flight-disruptions/passenger-hotel-booking.png" alt="Query results showing one BOOKED and one CLOSED offer" width="66%"></a>
 
 ## 🧩 (Optional) Challenge — Ask your coding agent about the live operation
 
@@ -452,7 +446,7 @@ If you have Claude Code or Codex installed, connect it to RTCE before cleaning u
     uv run setup-rtce
     ```
 
-    ![Output of uv run setup-rtce showing MCP connection test passed](../images/flight-disruptions/setup-rtce.png)
+    <a href="../images/flight-disruptions/setup-rtce.png"><img src="../images/flight-disruptions/setup-rtce.png" alt="Output of uv run setup-rtce showing MCP connection test passed" width="66%"></a>
 
 2. Start your coding agent in `quickstart-streamhouse` (wait a minute or two and run `/mcp` in Claude Code to verify `confluent-streamhouse-rtce` is connected) and ask about the live operation.
 
@@ -468,7 +462,7 @@ If you have Claude Code or Codex installed, connect it to RTCE before cleaning u
     How many rooms does each SFO hotel have left right now?
     ```
 
-    ![Claude Code answering which flight puts the most passengers at risk via RTCE](../images/flight-disruptions/rtce-question-2.png)
+    <a href="../images/flight-disruptions/rtce-question-2.png"><img src="../images/flight-disruptions/rtce-question-2.png" alt="Claude Code answering which flight puts the most passengers at risk via RTCE" width="66%"></a>
 
 ## Skipped a step?
 
