@@ -20,7 +20,7 @@ The remote desktop stopped updating during the lab. I submitted the guide SQL fr
 
 ## Changes and recommendations
 
-- **Fixed a Windows test failure.** `test_quick_never_manages_the_account_subscription` used the default CP1252 decoder on UTF-8 Terraform files. It now reads them explicitly as UTF-8. Keep the Windows CI setting `PYTHONUTF8=0` so tests catch this class of failure. [Test](../tests/test_always_on.py) · [CI workflow](../.github/workflows/tests.yml)
+- **Fixed a Windows test failure.** `test_quick_never_manages_the_account_subscription` used the default CP1252 decoder on UTF-8 Terraform files. It now reads them explicitly as UTF-8. Keep the Windows CI setting `PYTHONUTF8=0` so tests catch this class of failure. [Test](../scripts/tests/test_always_on.py) · [CI workflow](../.github/workflows/tests.yml)
 - **Clarified F1 timing.** The Pit Wall took about four minutes to discover the newly created decisions topic. The walkthrough now gives attendees a restart option and distinguishes the decision's lap from the live leaderboard's lap. A follow-up test could measure how fast an already-open Pit Wall discovers a topic created after startup. [F1 walkthrough](agentic-pit-decisions/walkthrough.md#4-review-the-results)
 - **Make login failures actionable.** In the SSH-hosted PowerShell, the second password entry surfaced as a generic login failure. The underlying Confluent CLI reported Windows credential encryption errors. The deploy succeeded from the desktop user's session with the authorized login values in `credentials.env`. Show the redacted CLI error when login fails so a credential-store error points the attendee to local PowerShell. The separate Systems Manager service shell also lacked the user's `winget` alias. [Login checks](../scripts/login_checks.py)
 
@@ -30,5 +30,5 @@ The remote desktop stopped updating during the lab. I submitted the guide SQL fr
 | --- | --- |
 | `uv run pytest -q` on Windows before the fix | 675 passed, 1 skipped, 1 failed out of 677 collected. |
 | `uv run ruff check scripts tests` on Windows and Mac | All checks passed. |
-| `uv run pytest -o addopts= tests/test_always_on.py::test_quick_never_manages_the_account_subscription` | Passed on Mac and on Windows with `PYTHONUTF8=0` after the fix. |
-| `uv run pytest -o addopts= -q tests/test_workshop.py tests/pit_decisions/test_streaming_agent_sql.py` on Mac | 21 passed. |
+| `uv run pytest -o addopts= scripts/tests/test_always_on.py::test_quick_never_manages_the_account_subscription` | Passed on Mac and on Windows with `PYTHONUTF8=0` after the fix. |
+| `uv run pytest -o addopts= -q scripts/tests/test_workshop.py scripts/tests/pit_decisions/test_streaming_agent_sql.py` on Mac | 21 passed. |

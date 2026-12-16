@@ -1,241 +1,71 @@
 # River Air Agentic Airline Operations Workshop
 
+A delay on RA417 puts 150 passengers at risk of missing their connections. Build a Flink pipeline, a live operations dashboard, and a recovery agent to rebook them. Allow about 60 minutes.
+
 ![River Air flight recovery architecture](../images/flight-disruptions/architecture.png)
-
-River Air runs 180 flights a day through its SFO hub, and like every airline, its data is spread across systems that weren't built to work together. Passenger itineraries come from ticketing. Flight status and gate times come from the airports' operational systems. Hotel rooms come from a partner.
-
-That leaves River Air with two challenges:
-
-1. **One live view of every flight.** A simple question like *"How many flights are delayed right now?"* turns into a data integration project.
-2. **Recovering passengers when a flight is disrupted.** Flight RA417 from Chicago is about to run almost two hours late, and 150 of its passengers will miss their connections. Each one needs a new flight, and some need a hotel, before the rooms sell out.
-
-In this workshop, you deploy a **Streamhouse** on Confluent Cloud: an architecture that keeps the current state of the business ready for apps and agents. It tackles both challenges. You compute every passenger's connection risk with Flink and serve it through Lightning Tables to a live operations dashboard. Then you build a streaming agent that reads live flights and hotel rooms through the Real-Time Context Engine (RTCE) and offers every stranded passenger a new flight and, when needed, a hotel.
-
-**Watch the demo**
-
-<a href="https://www.youtube.com/watch?v=4pzIwuhAG2s"><img src="../images/flight-disruptions/demo-video-thumbnail.png" alt="Watch the demo video: River Air flight recovery" width="480"></a>
-
-> [!NOTE]
->
-> **This workshop takes about 60 minutes to complete.**
-
-| Part | Minutes | What you do |
-|---|---|---|
-| [Set up Confluent Cloud](#set-up-confluent-cloud) | 5 | Create your account and add a payment method |
-| [Prerequisites](#prerequisites) | 5 | Install the tools (skip on a host-provided workstation) |
-| [Deploy to Confluent Cloud](#deploy-to-confluent-cloud) | 10 | Clone the repo, deploy your environment, and start the data |
-| [Lab 1](#lab-1--explore-the-live-feeds) | 5 | Explore the live feeds |
-| [Lab 2](#lab-2--compute-connection-risk-with-flink) | 10 | Compute every passenger's connection risk with Flink |
-| [Lab 3](#lab-3--power-a-live-operations-dashboard-with-lightning-tables) | 10 | Turn on Lightning Tables, then open the operations dashboard |
-| [Lab 4](#lab-4--build-the-recovery-agent) | 10 | Build the recovery agent |
-| [Lab 5](#lab-5--recover-a-passenger) | 5 | Watch hotel rooms change live, then rebook a passenger |
-| [Challenge](#-optional-challenge--ask-your-coding-agent-about-the-live-operation) | optional | Ask Claude Code or Codex about the live operation over MCP |
-| [Clean up](#clean-up) | 5 | Tear everything down |
-| [Skipped a step?](#skipped-a-step) | — | Run `uv run workshop-status` to find the missing step |
-
-## Set up Confluent Cloud
-
-#### Step 1 — Create your Confluent Cloud account
-
-1. Go to the **[Confluent Cloud sign-up page](https://www.confluent.io/confluent-cloud/tryfree/?utm_campaign=tm.plg_cd.fy26-streamhouse_buildersday_q42026&utm_source=slide&utm_medium=event)**.
-2. Enter your **name**, **work email**, **company**, and a **password**, then accept the terms
-   and click **Start Free**.
-3. On first sign-in, an **onboarding wizard** asks a few questions, then offers to create your
-   first cluster.
-
-> [!WARNING]
-> **Don't create a cluster.** Deploy creates one for you. Click the Confluent logo (top-left) to exit the wizard.
-
-#### Step 2 — Add a payment method (credit card)
-
-Deploy needs a payment method to create your cluster. New sign-ups get **$400 in free credit**, so the workshop won't charge your card.
-
-1. Go directly to **[Billing & payment](https://confluent.cloud/settings/billing/payment)**.
-2. Open the **Payment details and contacts** tab.
-3. Click **Add credit card / bank account**, enter your **card details**, then **Save**.
-
-   <img src="../images/add-payment-method.png" alt="Payment details and contacts — Add credit card / bank account" width="500">
 
 ## Prerequisites
 
-> [!TIP]
->
-> **Using a host-provided workstation?** Skip to [Deploy to Confluent Cloud](#deploy-to-confluent-cloud).
-
-<details>
-<summary>for Mac</summary>
-
-No Homebrew yet? Install it from [brew.sh](https://brew.sh) first.
-
-```bash
-brew install git uv
-brew tap hashicorp/tap
-brew install hashicorp/tap/terraform
-brew install --cask confluent-cli
-```
-
-</details>
-
-<details>
-<summary>for Windows</summary>
-
-1. Open **PowerShell**: Start menu → type **PowerShell** → **Windows PowerShell**.
-2. Install the tools. If winget asks you to accept its terms, enter `Y`.
-
-    ```powershell
-    winget install --id Git.Git -e --scope user --source winget
-    winget install --id astral-sh.uv -e --source winget
-    winget install --id Hashicorp.Terraform -e --source winget
-    winget install --id ConfluentInc.Confluent-CLI -e --source winget
-    ```
-
-3. Close PowerShell and open a new window.
-4. When you clone the repo later, do it in your user folder (where PowerShell opens), not OneDrive or Documents. Long paths break the install.
-
-**Problems?**
-
-- **`winget` is not recognized:** install [App Installer](https://apps.microsoft.com/detail/9NBLGGH4NNS1) from the Microsoft Store, then open a new PowerShell window.
-- **winget is blocked on your laptop:** install [Git](https://git-scm.com/downloads/win), [uv](https://docs.astral.sh/uv/getting-started/installation/), [Terraform](https://developer.hashicorp.com/terraform/install), and the [Confluent CLI](https://docs.confluent.io/confluent-cli/current/install.html) from their download pages. Unzip Terraform and the Confluent CLI into one folder, add it to your `Path` (Start menu → **Edit environment variables for your account**), then open a new PowerShell window.
-- **Windows on Arm** (Surface Pro X, Copilot+ PCs): after you `cd quickstart-streamhouse`, run `uv venv --python cpython-3.12-windows-x86_64-none` once.
-
-</details>
-
-<details>
-<summary>for Linux</summary>
-
-1. Install the tools. These commands are for Ubuntu and Debian; `sudo` asks for your password.
-
-    ```bash
-    sudo apt-get update && sudo apt-get install -y git curl unzip gnupg procps lsof
-    curl -LsSf https://astral.sh/uv/install.sh | sh
-    curl -sL --http1.1 https://cnfl.io/cli | sh -s -- -b "$HOME/.local/bin"
-    curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor --yes -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
-    sudo apt-get update && sudo apt-get install -y terraform
-    ```
-
-2. Close the terminal and open a new one, so it finds `uv` and `confluent` in `~/.local/bin`.
-
-**Problems?**
-
-- **Fedora, RHEL, or another distribution:** install Git with your package manager (`sudo dnf install -y git procps-ng lsof`), Terraform from [its install page](https://developer.hashicorp.com/terraform/install) (its dnf repository serves only current Fedora releases; on older ones use the page's binary download), and run the `uv` and `confluent` lines above as they are.
-- **`confluent: command not found` in a new terminal:** run `export PATH="$HOME/.local/bin:$PATH"`, and add that line to `~/.bashrc` to keep it.
-
-</details>
-
-Check that each tool prints a version:
-
-```bash
-git --version
-uv --version
-terraform -version
-confluent version
-```
+Follow the [README prerequisites](../../README.md#prerequisites). Use your workshop login if your host provided one. Otherwise, sign up on the **[Confluent Cloud sign-up page](https://www.confluent.io/confluent-cloud/tryfree/?utm_campaign=tm.plg_cd.fy26-streamhouse_buildersday_q42026&utm_source=slide&utm_medium=event)**.
 
 ## Deploy to Confluent Cloud
 
-1. Clone the repo and go into it:
+1. Clone the repository and go into the folder.
 
     ```bash
     git clone https://github.com/confluentinc/quickstart-streamhouse.git
     cd quickstart-streamhouse
     ```
 
-2. **Only if you signed up to Confluent Cloud with SSO:** sign in to the Confluent CLI first. Skip this if you signed up with email and password.
+2. Sign in to the Confluent CLI only if you signed up to Confluent Cloud with SSO. Skip this step if you use email and password.
 
     ```bash
     confluent login
     ```
 
-3. Deploy your environment:
+3. Deploy your environment, which takes about 10 minutes.
 
     ```bash
     uv run deploy
     ```
 
-    <details>
-    <summary>Deploy into an existing environment</summary>
+    Enter `1` for **Agentic Airline Operations** and sign in if prompted. Deploy selects your assigned workshop environment automatically. If it asks for an environment, press **Enter** to create one or paste your environment ID. Confirm with `y` and keep the environment and cluster names for Lab 2.
 
-    ```bash
-    uv run deploy --environment env-xxxxx
-    ```
-
-    </details>
-
-    Deploy asks for the following, in this order:
-
-    | Prompt | Answer |
-    |---|---|
-    | `Which lab do you want to deploy?` | Enter `1` for **Agentic Airline Operations**. |
-    | `Email (Enter to skip)` and `Password` | Your Confluent Cloud email and password. Only asked if you aren't signed in. |
-    | `Deploy into an existing environment? Paste its ID (env-xxxxx), or press Enter to create a new one:` | Press **Enter** for a new environment.<br>Or paste an environment ID to deploy into it. |
-    | `Ready to deploy … ? (y/n)` | Enter `y`. |
-
-    When it finishes, deploy prints your environment and cluster names, which you need in Lab 2.
-
-> [!NOTE]
->
-> Deploy takes about 10 minutes.
-
-4. Start the datagen in a **new terminal** in the `quickstart-streamhouse` folder:
+4. Start the data generator in a **new terminal** inside `quickstart-streamhouse`.
 
     ```bash
     uv run airport-datagen --skip-history
     ```
 
-    It publishes today's 180 flights, about 13,000 passenger itineraries, tomorrow's schedule, and three hotels, then streams live updates for 90 minutes.
-
-> [!WARNING]
->
-> **Leave it running for the rest of the lab.** If it stops, run `uv run airport-datagen --resume`.
+    Leave the generator running. If it stops, run `uv run airport-datagen --resume`.
 
 ## Lab 1 — Explore the live feeds
 
-River Air's data comes from different systems: itineraries from ticketing, flight status from the airports' operational databases, and hotel rooms from a partner. Let's look at them as they arrive.
+1. Open [Topics](https://confluent.cloud/go/topics) and select your environment and cluster (`streamhouse-…-cluster`) to view `flight_status`, `passenger_itineraries`, `hotel_inventory`, `flight_telemetry`, and `passenger_recommendations`.
 
-1. Open **[Topics](https://confluent.cloud/go/topics)** and select your **environment** and **cluster** (`streamhouse-…-cluster`). You see the five topics deploy created: `flight_status`, `passenger_itineraries`, `hotel_inventory`, `flight_telemetry`, and `passenger_recommendations`.
+    <a href="../images/flight-disruptions/topics-view.png"><img src="../images/flight-disruptions/topics-view.png" alt="The cluster topics list starting with flight_status" width="66%"></a>
 
-<img src="../images/flight-disruptions/topics-view.png" alt="The cluster&#x27;s Topics list with the demo topics, starting with flight_status" width="750">
+2. Click a topic name and open **Messages** to watch keys and values arrive in real time.
 
-2. Click a topic name, then select **Messages** to view incoming keys and values in real time.
-
-<img src="../images/flight-disruptions/topic-exploration.png" alt="The flight_status topic&#x27;s Messages tab, with one message open in Message details" width="750">
+    <a href="../images/flight-disruptions/topic-exploration.png"><img src="../images/flight-disruptions/topic-exploration.png" alt="The flight_status Messages tab with Message details open" width="66%"></a>
 
 ## Lab 2 — Compute connection risk with Flink
 
-Use Flink to join each itinerary with the live status of both flights. Connection risk updates as soon as a flight's delay changes.
+Join each passenger itinerary with the live status of both flights so connection risk updates as delays change.
 
-1. Open the Flink SQL workspace:
+1. Open the [Flink UI](https://confluent.cloud/go/flink), select your environment, open a **SQL workspace**, and set **Catalog** to your environment and **Database** to your cluster using the names printed by `uv run deploy`.
 
-    1. Go to the [Flink UI](https://confluent.cloud/go/flink) and select your **environment**.
+    <a href="../images/set-catalog-database.png"><img src="../images/set-catalog-database.png" alt="The SQL workspace with Catalog and Database selected" width="66%"></a>
 
-        <img src="../images/select-flink-environment.png" alt="The Navigate to your Flink compute pools dialog with the streamhouse environment selected" width="450">
-
-    2. Open a **SQL workspace**.
-
-        <img src="../images/open-sql-workspace.png" alt="The streamhouse compute pool card with its SQL Workspace button" width="400">
-
-    3. Set **Catalog** to your environment and **Database** to your cluster: the names `uv run deploy` printed.
-
-        <img src="../images/set-catalog-database.png" alt="The SQL workspace with Use catalog set to the streamhouse environment and Use database set to its cluster" width="600">
-
-2. Check the source tables:
+2. Check the five source tables (`flight_status`, `passenger_itineraries`, `hotel_inventory`, `flight_telemetry`, and `passenger_recommendations`).
 
     ```sql
     SHOW TABLES;
     ```
 
-    | Table | What it holds |
-    |---|---|
-    | `flight_status` | One row per flight: route, scheduled and estimated time, status |
-    | `passenger_itineraries` | One row per passenger: inbound flight and seat, connecting flight and seat (null when the trip ends at SFO) |
-    | `hotel_inventory` | Each hotel's rooms left and nightly rate, one row per update |
-    | `flight_telemetry` | One row per airborne flight: position, altitude, speeds, and heading, refreshed every 5 seconds. Only the live flight map uses it |
-    | `passenger_recommendations` | Rebooking offers. The generator writes offers for most flights; in Lab 4 you build the agent for RA417 and two later delayed flights, RA183 and RA185 |
+    <a href="../images/flight-disruptions/show-tables.png"><img src="../images/flight-disruptions/show-tables.png" alt="SHOW TABLES results listing the five starting tables" width="66%"></a>
 
-    <img src="../images/flight-disruptions/show-tables.png" alt="SHOW TABLES results listing the starting tables, from flight_status" width="750">
-
-3. Create `passenger_state`, which keeps every passenger's connection current and flags it `HIGH` risk when a delay leaves less than 45 minutes to make it. Run this:
+3. Create `passenger_state` to maintain every passenger's live connection status and flag connections under 45 minutes as `HIGH` risk.
 
     ```sql
     CREATE OR ALTER MATERIALIZED TABLE passenger_state (
@@ -276,20 +106,7 @@ Use Flink to join each itinerary with the live status of both flights. Connectio
     LEFT JOIN flight_status onward ON p.connecting_flight_id = onward.`key`;
     ```
 
-    It joins each itinerary to its inbound flight and, when there is one, its connecting flight.
-
-    <img src="../images/flight-disruptions/passenger-state-creation.png" alt="The passenger_state statement in the SQL workspace, with Successfully created materialized table passenger_state" width="750">
-
-> [!NOTE]
-> **Why a materialized table?**
->
-> A materialized table is a single object that combines the schema and the continuous query that populates it. Flink creates a backing Kafka topic, registers the schema, and runs the query continuously, so passenger risk updates as flights change.
->
-> Because schema and query live together, you can **evolve** them in place: `CREATE OR ALTER MATERIALIZED TABLE` lets you change the query or add a column and Flink migrates the table for you, without dropping the table or resetting downstream consumers.
->
-> *Reference*: [Materialized Tables in Confluent Cloud for Apache Flink](https://docs.confluent.io/cloud/current/flink/concepts/materialized-tables.html)
-
-4. In a new cell, create `flight_impact`, which keeps each flight's delay and counts its HIGH-risk passengers:
+4. Create `flight_impact` in a new cell to track each flight's delay and count of `HIGH`-risk passengers.
 
     ```sql
     CREATE OR ALTER MATERIALIZED TABLE flight_impact (
@@ -327,9 +144,7 @@ Use Flink to join each itinerary with the live status of both flights. Connectio
     ) impact ON f.`key` = impact.inbound_flight_id;
     ```
 
-    <img src="../images/flight-disruptions/flight-impact-creation.png" alt="The flight_impact statement in the SQL workspace, with Successfully created materialized table flight_impact" width="750">
-
-5. Watch RA417's passengers in a new cell:
+5. Watch RA417's passengers in a new cell. RA417 may still be on time initially, and passengers change from `OK` to `HIGH` as its delay grows.
 
     ```sql
     SELECT `key`, inbound_seat, final_destination, connection_minutes, risk
@@ -337,11 +152,9 @@ Use Flink to join each itinerary with the live status of both flights. Connectio
     WHERE inbound_flight_id LIKE 'RA417-%';
     ```
 
-    RA417 may still be on time. As its delay grows, passengers change from `OK` to `HIGH`.
+    <a href="../images/flight-disruptions/passenger-state-query.png"><img src="../images/flight-disruptions/passenger-state-query.png" alt="Query results from passenger_state showing RA417 passengers and connection risk" width="66%"></a>
 
-    <img src="../images/flight-disruptions/passenger-state-query.png" alt="Query results from passenger_state: RA417&#x27;s passengers with their seat, final destination, connection minutes, and risk" width="750">
-
-6. Check the flight itself:
+6. Check RA417 in `flight_impact` in a new cell. You see today's and tomorrow's RA417, and `affected_passengers` climbs as today's delay grows.
 
     ```sql
     SELECT `key`, status, delay_minutes, affected_passengers
@@ -349,76 +162,52 @@ Use Flink to join each itinerary with the live status of both flights. Connectio
     WHERE `key` LIKE 'RA417-%';
     ```
 
-    You see today's RA417 and tomorrow's. As today's delay grows, `affected_passengers` increases.
-
-    <img src="../images/flight-disruptions/flight-impact-query.png" alt="Query results from flight_impact: today&#x27;s RA417 delayed with affected passengers, and tomorrow&#x27;s RA417 on time" width="750">
+    <a href="../images/flight-disruptions/flight-impact-query.png"><img src="../images/flight-disruptions/flight-impact-query.png" alt="Query results from flight_impact showing today and tomorrow RA417" width="66%"></a>
 
 > [!NOTE]
->
-> When you're done with a `SELECT`, click **Stop** in its cell to free up your compute pool.
+> Click **Stop** in any `SELECT` preview cell once you finish checking results to free up your compute pool. Leave materialized tables running.
 
 ## Lab 3 — Power a live operations dashboard with Lightning Tables
 
-Lightning Tables make each topic queryable with low latency. Your operations dashboard and the Lab 4 recovery agent both read this live state.
+1. Open [Topics](https://confluent.cloud/go/topics) for your cluster and click **+ Enable** then **Enable** in the **Lightning Tables** column for `flight_status`, `flight_impact`, `hotel_inventory`, `passenger_itineraries`, `passenger_recommendations`, `passenger_state`, and `flight_telemetry`.
 
-1. Open your cluster's **[Topics](https://confluent.cloud/go/topics)** page. In the **Lightning Tables** column, click **+ Enable**, then **Enable**. Click **Done** when it says **Lightning Table is enabled** (a couple of minutes). Do this for `flight_status`, `flight_impact`, `hotel_inventory`, `passenger_itineraries`, `passenger_recommendations`, `passenger_state`, and `flight_telemetry`.
+    <a href="../images/flight-disruptions/enable-lightning-tables.png"><img src="../images/flight-disruptions/enable-lightning-tables.png" alt="Enable Lightning Tables from the Topics list" width="66%"></a>
 
-    ![Enable Lightning Tables from the Topics list](../images/flight-disruptions/enable-lightning-tables.png)
+2. Wait a couple of minutes until all seven tables show **Active**.
 
-    ![Confirm that you want to enable the Lightning Table](../images/flight-disruptions/lightning-tables-panel.png)
+    <a href="../images/flight-disruptions/lightning-tables-active.png"><img src="../images/flight-disruptions/lightning-tables-active.png" alt="Active Lightning Tables in the Topics list" width="66%"></a>
 
-2. Wait until all seven show **Active**.
+3. In the cluster sidebar, select **Lightning Tables**, then click **Preview** on the `hotel_inventory` row. Run this query to see the latest room counts and rates.
 
-    ![Example of active Lightning Tables in the Topics list](../images/flight-disruptions/lightning-tables-active.png)
-
-3. Look at the hotel room updates:
-
-    1. On the Topics page, click **Preview** on the `hotel_inventory` row.
-    2. No rows? Run this query in the preview:
-
-        ```sql
-        SELECT * FROM `hotel_inventory` LIMIT 100;
-        ```
-
-    Each row is one update to a hotel's rooms. `as_of` is when it happened.
-
-    Run the same check in a **new terminal** in the `quickstart-streamhouse` folder:
-
-    ```bash
-    uv run setup-rtce --lightning hotel_inventory --run
+    ```sql
+    SELECT * FROM `hotel_inventory` ORDER BY as_of DESC LIMIT 10;
     ```
 
-    ![Hotel inventory query results in the terminal](../images/flight-disruptions/lightning-query-test.png)
+    <a href="../images/flight-disruptions/lightning-hotel-results.png"><img src="../images/flight-disruptions/lightning-hotel-results.png" alt="Lightning query showing room counts and rates for three SFO hotels" width="66%"></a>
 
-4. Back in your terminal, start the dashboard app:
+4. Start the dashboard in a **new terminal** inside `quickstart-streamhouse`. Open [http://127.0.0.1:8000](http://127.0.0.1:8000) and leave the app running.
 
     ```bash
     uv run airport-app
     ```
 
-    Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
+    <a href="../images/flight-disruptions/dashboard-workshop.png"><img src="../images/flight-disruptions/dashboard-workshop.png" alt="Operations dashboard overview" width="66%"></a>
 
-    ![Operations dashboard overview](../images/flight-disruptions/dashboard-workshop.png)
+5. Check **In the air** and **Biggest delays**, then select **RA417** (look under **Day view** if RA417 is still on time). Hover a seat to view its itinerary and watch telemetry update every five seconds, or check that `flight_telemetry` is **Active** on the Topics page if the map says **Waiting for telemetry**.
 
-> [!WARNING]
->
-> **Leave it running for the rest of the lab.**
-
-5. Check **In the air** and **Biggest delays**, then select **RA417** (it may be on time initially; if you don't see it, find it in **Day view**). Hover a seat on the seat map to view that passenger's itinerary, and watch the live map telemetry update as the flight moves. The generator publishes telemetry every five seconds. If the map says **Waiting for telemetry**, check that `flight_telemetry` is **Active** on the Topics page.
-
-    ![RA417 seat map and live telemetry](../images/flight-disruptions/dashboard-ra417-workshop.png)
+    <a href="../images/flight-disruptions/dashboard-ra417-workshop.png"><img src="../images/flight-disruptions/dashboard-ra417-workshop.png" alt="RA417 seat map and live telemetry" width="66%"></a>
 
 ## Lab 4 — Build the recovery agent
 
-Next you will build a Flink SQL recovery agent that checks live flights and hotel inventory through RTCE and writes rebooking offers for disrupted passengers.
+Build a Flink SQL recovery agent that queries live flights and hotel inventory through RTCE and writes rebooking offers for disrupted passengers. Run each SQL block in a new cell.
 
-1. Create the Flink connection to RTCE in a **new terminal** in the `quickstart-streamhouse` folder:
+1. Create the Flink connection to RTCE in a **new terminal** inside `quickstart-streamhouse` so the data generator and dashboard stay running.
 
     ```bash
     uv run setup-rtce --agent-connection
     ```
 
-2. Back in your Flink SQL workspace, create `passenger_state_changes` in a new cell. Use a new cell for each SQL block in this lab.
+2. Create `passenger_state_changes` in a new Flink SQL cell.
 
     ```sql
     CREATE OR ALTER MATERIALIZED TABLE passenger_state_changes (
@@ -448,7 +237,7 @@ Next you will build a Flink SQL recovery agent that checks live flights and hote
     );
     ```
 
-3. Create `impacted_passengers`: one append-only row per newly `HIGH`-risk passenger. Keep the UTC `SET` line in the cell.
+3. Create `impacted_passengers` to emit one append-only row per newly `HIGH`-risk passenger, keeping the UTC `SET` line in the same cell.
 
     ```sql
     SET 'sql.local-time-zone' = 'UTC';
@@ -485,7 +274,7 @@ Next you will build a Flink SQL recovery agent that checks live flights and hote
     );
     ```
 
-4. Run `CREATE TOOL` to give Flink live access to RTCE.
+4. Run `CREATE TOOL` to give Flink live read access to RTCE.
 
     ```sql
     CREATE TOOL IF NOT EXISTS hotel_inventory_live_context
@@ -527,15 +316,15 @@ Next you will build a Flink SQL recovery agent that checks live flights and hote
     );
     ```
 
-6. Confirm the agent exists:
+6. Confirm the agent exists.
 
     ```sql
     SHOW AGENTS;
     ```
 
-    ![SHOW AGENTS results](../images/flight-disruptions/show-agents.png)
+    <a href="../images/flight-disruptions/show-agents.png"><img src="../images/flight-disruptions/show-agents.png" alt="SHOW AGENTS results" width="66%"></a>
 
-7. Start the `INSERT` statement. Keep the UTC `SET` line in the cell.
+7. Start the continuous `INSERT` statement, keeping the UTC `SET` line in the same cell. Do not stop or delete this statement.
 
     ```sql
     SET 'sql.local-time-zone' = 'UTC';
@@ -615,13 +404,7 @@ Next you will build a Flink SQL recovery agent that checks live flights and hote
       AND onward.estimated_departure >= inbound.estimated_arrival + INTERVAL '45' MINUTE;
     ```
 
-    ![Running INSERT statement](../images/flight-disruptions/flink-workshop-running.png)
-
-> [!NOTE]
->
-> This statement runs continuously. Don't stop or delete it.
-
-8. Query `passenger_recommendations` for RA417.
+8. Query `passenger_recommendations` for RA417, then stop the `SELECT` preview once you inspect the rows. Offers arrive in waves as passengers reach `HIGH` risk and live lookups finish.
 
     ```sql
     SELECT `key`, recommended_flight_id, hotel_name, hotel_cost, status
@@ -629,35 +412,21 @@ Next you will build a Flink SQL recovery agent that checks live flights and hote
     WHERE passenger_id LIKE 'P-____-417-%';
     ```
 
-    Offers arrive in waves as passengers reach `HIGH` risk and the agent finishes its live lookups. Some offers have no hotel for shorter layovers, and the agent can filter out unsafe flights with delays, cancellations, or tight connections.
-
-    ![RA417 recovery offer rows](../images/flight-disruptions/flink-workshop-offers.png)
+    <a href="../images/flight-disruptions/flink-workshop-offers.png"><img src="../images/flight-disruptions/flink-workshop-offers.png" alt="RA417 recovery offer rows" width="66%"></a>
 
 ## Lab 5 — Recover a passenger
 
-Now you see the recovery from the passenger's side. Some of the agent's offers include a room at the Grand Hyatt, which is selling out fast. An app working from stale data would book a room that's already gone.
+1. Open RA417 in the [dashboard app](http://127.0.0.1:8000) and click a `HIGH`-risk seat to view its two offers under **Passenger recovery**.
 
-With a Streamhouse architecture, that's not an issue: River Air's app always has the current state of hotel availability. It checks the rooms left with a Lightning Query when a passenger selects an offer, swaps in another hotel if the room is gone, and checks again at booking.
+    <a href="../images/flight-disruptions/dashboard-passenger-hotel-options.png"><img src="../images/flight-disruptions/dashboard-passenger-hotel-options.png" alt="Hotel options and Passenger recovery with two offers" width="66%"></a>
 
-1. Open RA417 in the [dashboard app](http://127.0.0.1:8000) and click a HIGH-risk seat. Its two offers show under **Passenger recovery**.
+2. Watch the Grand Hyatt’s room count under **Hotel options**. The hotel feed updates every 15 seconds, and the dashboard reads the latest count live through **Lightning Queries** on `hotel_inventory`, so it never books a room that's already gone.
 
-<img src="../images/flight-disruptions/dashboard-passenger-hotel-options.png" alt="Hotel options and Passenger recovery in the app, with the Grand Hyatt sold out and one passenger&#x27;s two offers" width="750">
+3. Click **Select**, then **Book** when it appears (usually within a minute). If the Grand Hyatt sells out, select the replacement Hilton offer and book it.
 
-2. Watch the Grand Hyatt in **Hotel options** for a minute or so. The hotel partner's feed updates each hotel's rooms left every 15 seconds, and the dashboard shows them in real time using **Lightning Queries** on `hotel_inventory`. Lightning keeps every update, so the app shows each hotel's latest. You don't need to wait for it to sell out.
+    <a href="../images/flight-disruptions/dashboard-booked-offer.png"><img src="../images/flight-disruptions/dashboard-booked-offer.png" alt="Passenger recovery showing the Marriott offer booked and the Grand Hyatt offer closed" width="66%"></a>
 
-3. Click **Select** on either offer, then click **Book**. The **Book** button appears once Lightning shows your selection, usually within a minute.
-
-    The app checks the hotel's live room count at each click, books that offer, and closes the other one. **Booked** goes up by one. It also climbs on its own as passengers on other flights book.
-
-    If the Grand Hyatt has already sold out when you select it, the app swaps in another hotel:
-
-    - The status bar at the bottom reads **Grand Hyatt at SFO is sold out. Now offering Hilton SFO Airport Bayfront.**
-    - The offer now shows the Hilton at $249.
-    - Click **Select** on it again, then **Book**.
-
-    The passenger's two choices are then the Marriott and the Hilton.
-
-4. Back in your SQL workspace, see what changed:
+4. Query `passenger_recommendations` in your SQL workspace to confirm one offer is `BOOKED` and the other is `CLOSED`, then stop the `SELECT` preview.
 
     ```sql
     SELECT `key`, recommended_flight_id, hotel_name, status
@@ -665,107 +434,52 @@ With a Streamhouse architecture, that's not an issue: River Air's app always has
     WHERE passenger_id LIKE 'P-____-417-%' AND status IN ('BOOKED', 'CLOSED');
     ```
 
-    <img src="../images/flight-disruptions/passenger-hotel-booking.png" alt="Query results with one RA417 passenger&#x27;s offers: one BOOKED, the other CLOSED" width="750">
+    <a href="../images/flight-disruptions/passenger-hotel-booking.png"><img src="../images/flight-disruptions/passenger-hotel-booking.png" alt="Query results showing one BOOKED and one CLOSED offer" width="66%"></a>
 
 ## 🧩 (Optional) Challenge — Ask your coding agent about the live operation
 
-Any MCP client can query the topics you turned on in Lab 3. This bonus challenge requires Claude Code or Codex; do it before you clean up.
+If you have Claude Code or Codex installed, connect it to RTCE before cleaning up.
 
-<details>
-<summary>Install Claude Code</summary>
-
-On Mac:
-
-```bash
-brew install --cask claude-code
-```
-
-On Windows:
-
-```powershell
-winget install --id Anthropic.ClaudeCode -e --source winget
-```
-
-Then open a new PowerShell window in the `quickstart-streamhouse` folder.
-
-On Linux:
-
-```bash
-curl -fsSL https://claude.ai/install.sh | bash
-```
-
-Then open a new terminal in the `quickstart-streamhouse` folder.
-
-</details>
-
-1. Back in your terminal, register RTCE with your coding agent:
+1. Register RTCE with your coding agent in a terminal inside `quickstart-streamhouse`, choose `1` for Claude Code or `2` for Codex, and restart the coding agent if it is already open.
 
     ```bash
     uv run setup-rtce
     ```
 
-    Enter `1` for Claude Code or `2` for Codex. Already have it open? Restart it.
+    <a href="../images/flight-disruptions/setup-rtce.png"><img src="../images/flight-disruptions/setup-rtce.png" alt="Output of uv run setup-rtce showing MCP connection test passed" width="66%"></a>
 
-    <img src="../images/flight-disruptions/setup-rtce.png" alt="Output of uv run setup-rtce: Claude Code chosen, RTCE turned on for passenger_state and flight_impact, and the MCP connection test passed" width="750">
-
-> [!NOTE]
->
-> The connection can take a minute or two. In Claude Code, run `/mcp` and check that `confluent-streamhouse-rtce` shows as connected.
-
-2. Start your coding agent in the `quickstart-streamhouse` folder (for example, `claude`) and ask:
+2. Start your coding agent in `quickstart-streamhouse` (wait a minute or two and run `/mcp` in Claude Code to verify `confluent-streamhouse-rtce` is connected) and ask about the live operation.
 
     ```text
     What topics do I have access to in the Real-Time Context Engine?
     ```
-    <img src="../images/flight-disruptions/rtce-question-1.png" alt="Claude Code listing the topics in the Real-Time Context Engine" width="750">
 
     ```text
     Which flight today puts the most passengers at risk of missing a connection, and where are they headed?
     ```
-    <img src="../images/flight-disruptions/rtce-question-2.png" alt="Claude Code naming RA417 (ORD to SFO) as the flight with the most passengers at risk, with their connecting flights and destinations" width="750">
 
     ```text
     How many rooms does each SFO hotel have left right now?
     ```
-    <img src="../images/flight-disruptions/rtce-question-3.png" alt="Claude Code listing each SFO hotel&#x27;s rooms left and nightly rate, with the Grand Hyatt sold out" width="750">
 
-RTCE gives your agent three tools, `listTopics`, `getMetadata`, and `queryData`, and exposes only topics whose context engine is on. Watch the tool calls query your live topics directly.
+    <a href="../images/flight-disruptions/rtce-question-2.png"><img src="../images/flight-disruptions/rtce-question-2.png" alt="Claude Code answering which flight puts the most passengers at risk via RTCE" width="66%"></a>
 
 ## Skipped a step?
 
-The labs build on each other, and Flink can't tell you which earlier step is missing. To find the gap, run this in the `quickstart-streamhouse` folder:
+If a later Flink step fails because an earlier object is missing, run this check from `quickstart-streamhouse`.
 
 ```bash
 uv run workshop-status
 ```
 
-## Conclusion
-
-Congratulations! You built a Streamhouse. It turns raw flight and itinerary feeds into live connection risk with Flink, serves that state to an app through Lightning Tables, and gives a streaming agent the same live context through RTCE so it can rebook stranded passengers on its own. Every consumer works from one current view of the operation.
-
 ## Clean up
 
-1. Stop the app and the generator: press **Ctrl-C** in their terminals.
+Run destroy and enter `y` to confirm. It stops the local dashboard and data generator.
 
-2. Tear everything down. Enter `y` to confirm:
+```bash
+uv run destroy
+```
 
-    ```bash
-    uv run destroy
-    ```
+To remove only this lab, run `uv run destroy --lab flight-disruptions`.
 
-    It deletes everything deploy created: the cluster, the topics, the tables and agent you created, and the environment (with its Flink connection) if deploy made it.
-
-    <details>
-    <summary>Remove only this lab</summary>
-
-    Keeps the environment, cluster, and the Agentic Pit Decisions lab:
-
-    ```bash
-    uv run destroy --lab flight-disruptions
-    ```
-
-    </details>
-
----
-
-**← Back to Overview**: [README](../../README.md)
+[Back to overview](../../README.md)

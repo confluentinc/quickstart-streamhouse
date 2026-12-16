@@ -31,8 +31,8 @@ def discard_typeahead() -> None:
         import termios
 
         termios.tcflush(sys.stdin, termios.TCIFLUSH)
-    except (ImportError, OSError, ValueError):
-        pass  # no real terminal
+    except Exception:  # no real terminal (termios.error is not an OSError)
+        pass
 
 
 def prompt_choice(prompt_text: str, options: list[str]) -> str:

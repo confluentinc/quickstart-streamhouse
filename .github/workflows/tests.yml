@@ -30,8 +30,8 @@ jobs:
         if: matrix.os == 'windows-11-arm'
         run: uv venv --python cpython-3.12-windows-x86_64-none
       - name: Lint
-        run: uv run ruff check scripts tests
+        run: uv run ruff check scripts
       - name: Format
-        run: uv run ruff format --check scripts tests
+        run: uv run ruff format --check scripts
       - name: Test
         run: uv run pytest

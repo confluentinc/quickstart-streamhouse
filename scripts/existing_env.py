@@ -57,7 +57,7 @@ def choose(flag: str | None, creds_file: Path, creds: dict, *, interactive: bool
     elif saved:
         env_id = _valid_or_exit(saved, f"{ENV_KEY} in {creds_file.name}")
     elif interactive and not full:
-        env_id = _ask()
+        env_id = assigned_environment() or _ask()
     else:
         env_id = ""
     if env_id and full:
@@ -70,6 +70,23 @@ def choose(flag: str | None, creds_file: Path, creds: dict, *, interactive: bool
     if save:
         _save_id(creds_file, creds, env_id)
     return env_id
+
+
+def assigned_environment() -> str:
+    """The one environment a login that can't create environments is EnvironmentAdmin on, or "".
+
+    Workshop logins handed out by organizers are like that: deploying into their environment is the only thing
+    that works, so deploy picks it instead of asking. Anyone who can create environments (an OrganizationAdmin,
+    as every new sign-up is) or sees several gets the usual question.
+    """
+    envs = _cli_json("environment", "list")
+    if not isinstance(envs, list) or len(envs) != 1 or not isinstance(envs[0], dict):
+        return ""
+    env_id = str(envs[0].get("id") or "")
+    admin = _cli_json("iam", "rbac", "role-binding", "list", "--current-user", "--role", "OrganizationAdmin")
+    if not ENV_ID.match(env_id) or not isinstance(admin, list) or admin:
+        return ""
+    return env_id if current_user_id(env_id) else ""
 
 
 def save(creds_file: Path, creds: dict, env_id: str) -> None:

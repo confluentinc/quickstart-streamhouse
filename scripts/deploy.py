@@ -68,7 +68,7 @@ from scripts.credentials import (
     generate_confluent_api_keys,
     load_or_create_credentials_file,
 )
-from scripts.login_checks import check_confluent_login, ensure_confluent_login, prompt_and_save_login
+from scripts.login_checks import check_confluent_login, ensure_confluent_login, prompt_login
 from scripts.terraform import get_project_root, run_terraform_output
 from scripts.terraform_runner import run_terraform
 from scripts.tfvars import write_tfvars_for_deployment
@@ -764,13 +764,13 @@ def _ask_tableflow(creds_file, creds: dict) -> None:
 
 
 def _sign_in(creds_file, creds: dict) -> None:
-    """Ask for the Confluent login only when the CLI isn't signed in and none is saved in credentials.env.
+    """Ask for the Confluent login only when the CLI isn't signed in and no older login is saved in credentials.env.
 
     A saved login that stopped working (a changed password) is asked for again by ensure_confluent_login.
     """
     prompted = False
     if not (creds.get("CONFLUENT_EMAIL") and creds.get("CONFLUENT_PASSWORD")) and not check_confluent_login():
-        prompt_and_save_login(creds_file, creds)
+        prompt_login()
         prompted = True
     ensure_confluent_login(creds, creds_file, interactive=not prompted)
 
@@ -911,7 +911,10 @@ def _finish_workshop(root) -> None:
     if not setup_rtce.ensure_global_key(creds_file, dotenv_values(str(creds_file))):
         print("⚠ No Global API key yet. Rerun `uv run deploy` to try again.")
     _print_env_name(root)
-    print('\n✓ Your workshop environment is ready. Next: "Start the datagen" in docs/flight-disruptions/workshop.md.')
+    print(
+        "\n✓ Your workshop environment is ready. "
+        'Next: step 4, "Start the data generator", in docs/flight-disruptions/workshop.md.'
+    )
 
 
 def _finish_pit_decisions(root, with_labs: bool = False) -> bool:
@@ -1083,6 +1086,19 @@ def _preflight_always_on() -> None:
         != 0
     ):
         sys.exit("Docker is installed but not running. Start Docker Desktop and rerun.")
+    if (
+        subprocess.run(
+            [processes.exe("docker"), "buildx", "version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        ).returncode
+        != 0
+    ):
+        # The image's ignore file is terraform/always-on/Dockerfile.dockerignore, which only BuildKit reads;
+        # without it the build would send credentials.env and terraform state into the image.
+        sys.exit("--always-on needs Docker 23 or newer (BuildKit). Update Docker Desktop and rerun.")
     identity = subprocess.run(
         [processes.exe("aws"), "sts", "get-caller-identity", "--output", "json"],
         capture_output=True,
@@ -1506,6 +1522,8 @@ def _push_image(root, region: str) -> str:
         build = [
             processes.exe("docker"),
             "build",
+            "-f",
+            str(root / "terraform" / "always-on" / "Dockerfile"),
             "--platform",
             "linux/amd64",
             "--provenance=false",

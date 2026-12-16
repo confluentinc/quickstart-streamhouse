@@ -37,6 +37,7 @@ from .deploy import (
     LABS,
     WORKSHOP,
 )
+from .local_port import stop_dashboard
 from .login_checks import ensure_confluent_login
 from .setup_rtce import unregister_rtce_server
 from .terraform import get_project_root, run_terraform_output
@@ -534,6 +535,10 @@ def main():
         from .airport_datagen import stop_previous_stream
 
         stop_previous_stream(root)  # the live stream would keep writing to topics destroy is about to delete
+        stop_dashboard(root, "airport-app")
+
+    if "agentic-pit-decisions" in envs_to_destroy:
+        stop_dashboard(root, "f1-pitwall")
 
     # Step 5: Destroy environments
     print("\n=== Starting Destroy ===")
@@ -598,12 +603,28 @@ def main():
 
     # Asked last so a failed destroy never costs the user the keys they need to rerun it.
     if not args.testing and creds_file.exists():
-        answer = input("\nAlso delete saved credentials in credentials.env? (y/N): ").strip().lower()
+        answer = input("\nAlso sign out of Confluent Cloud and delete credentials.env? (y/N): ").strip().lower()
         if answer == "y":
             creds_file.unlink()
-            print("✓ Deleted credentials.env")
+            _sign_out()
+            print("✓ Signed out and deleted credentials.env")
         else:
             print("Kept credentials.env")
+
+
+def _sign_out() -> None:
+    """Sign the Confluent CLI out, so a shared workshop machine keeps no one's login."""
+    try:
+        subprocess.run(
+            [processes.exe("confluent"), "logout"],
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 if __name__ == "__main__":

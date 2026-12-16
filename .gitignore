@@ -54,6 +54,12 @@ internal/
 handoffs/
 terraform/core/DEPLOYED_RESOURCES.md
 
+# Workshop logins: run state, settings, and the handout (uv run workshop-logins)
+terraform/workshop-logins/wsa-output/
+terraform/workshop-logins/wsa.env
+terraform/workshop-logins/wsa-spec.generated.yaml
+terraform/workshop-logins/logins.csv
+
 # Local-only scratch and provider lock files
 passenger-flight-join-example.md
 .terraform.lock.hcl

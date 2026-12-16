@@ -1,7 +1,7 @@
 # ===========================================================================
 # always-on — the River Air demo running continuously on AWS.
 #
-# One container image (the repo's Dockerfile) runs twice:
+# One container image (the repo's terraform/always-on/Dockerfile) runs twice:
 #   Lambda function URL -> the flight board (airport-app, port 8000)
 #   ECS Fargate service -> the generator   (airport-datagen --continuous)
 # Both read their settings from one Secrets Manager secret built from core's

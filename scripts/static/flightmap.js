@@ -90,7 +90,7 @@ function estimateDurationMs(origin, destination) {
   return hours * 3600 * 1000;
 }
 
-// Lightning returns "2026-09-28 17:50:00.000000" (UTC, per AGENTS.md) — not
+// Lightning returns "2026-09-28 17:50:00.000000" (UTC, per docs/AGENTS.md) — not
 // full ISO 8601, so browsers may otherwise parse it as local time.
 function parseTsMs(value) {
   if (value == null) return null;
