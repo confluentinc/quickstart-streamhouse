@@ -37,6 +37,7 @@ from .deploy import (
     LABS,
     WORKSHOP,
 )
+from .local_port import stop_dashboard
 from .login_checks import ensure_confluent_login
 from .setup_rtce import unregister_rtce_server
 from .terraform import get_project_root, run_terraform_output
@@ -534,6 +535,10 @@ def main():
         from .airport_datagen import stop_previous_stream
 
         stop_previous_stream(root)  # the live stream would keep writing to topics destroy is about to delete
+        stop_dashboard(root, "airport-app")
+
+    if "agentic-pit-decisions" in envs_to_destroy:
+        stop_dashboard(root, "f1-pitwall")
 
     # Step 5: Destroy environments
     print("\n=== Starting Destroy ===")

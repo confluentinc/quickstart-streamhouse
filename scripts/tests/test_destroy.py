@@ -103,6 +103,27 @@ def test_destroy_stops_the_local_datagen_stream(tmp_path, monkeypatch):
     assert not pid_file.exists()
 
 
+@pytest.mark.parametrize(
+    ("lab", "dashboards"),
+    [
+        (None, ["airport-app", "f1-pitwall"]),
+        ("flight-disruptions", ["airport-app"]),
+        ("agentic-pit-decisions", ["f1-pitwall"]),
+    ],
+)
+def test_destroy_stops_only_selected_dashboards(tmp_path, monkeypatch, lab, dashboards):
+    _deployment(tmp_path, monkeypatch)
+    if lab:
+        monkeypatch.setattr(sys, "argv", [*sys.argv, "--lab", lab])
+    stopped = []
+    monkeypatch.setattr(destroy, "stop_dashboard", lambda root, server: stopped.append((root, server)))
+    monkeypatch.setattr(destroy, "run_terraform_destroy", lambda env_path: True)
+
+    destroy.main()
+
+    assert stopped == [(tmp_path, server) for server in dashboards]
+
+
 def test_destroy_unregisters_the_rtce_mcp_server(tmp_path, monkeypatch):
     _deployment(tmp_path, monkeypatch)
     monkeypatch.setattr(destroy, "run_terraform_destroy", lambda env_path: True)

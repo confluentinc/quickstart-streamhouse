@@ -1,190 +1,53 @@
 # F1 Agentic Pit Decisions walkthrough
 
+Build a Flink pipeline that detects tire anomalies and streams pit recommendations for car #88 at Silverstone. Allow about 45 minutes.
+
 ![Agentic Pit Decisions architecture](../images/agentic-pit-decisions/architecture.png)
 
-In this ~45-minute lab, River Racing's car #88 streams live telemetry from Silverstone. Flink uses `ML_DETECT_ANOMALIES` to flag a front-left tire anomaly, and a streaming agent running on Confluent-hosted Claude recommends `STAY OUT`, `PIT SOON`, or `PIT NOW` on every lap. You'll create your own Confluent Cloud environment with `uv run deploy` and run the race simulator locally.
-
-Along the way, you build a small **Streamhouse**: an architecture that continuously captures, processes, and serves the current state of the business. Here the business is a race, and the agent's every call is only as good as how current its view of the car is.
-
-## Set up Confluent Cloud
-
 > [!TIP]
-> **Given a Confluent Cloud login at the workshop?** Skip this section. Enter that email and password when `uv run deploy` asks for them.
-
-#### Step 1 — Create your Confluent Cloud account
-
-1. Go to the **[Confluent Cloud sign-up page](https://cnfl.io/learnwithcflt)**.
-2. Enter your **name**, **work email**, **company**, and a **password**, then accept the terms
-   and click **Start Free**.
-3. On first sign-in, an **onboarding wizard** asks a few questions, then offers to create your
-   first cluster.
-
-> [!WARNING]
-> **Don't create a cluster.** Deploy creates one for you. Click the Confluent logo (top-left) to exit the wizard.
-
-#### Step 2 — Add a payment method (credit card)
-
-Deploy needs a payment method to create your cluster. New sign-ups get **$400 in free credit**, so the workshop won't charge your card.
-
-1. Go directly to **[Billing & payment](https://confluent.cloud/settings/billing/payment)**.
-2. Open the **Payment details and contacts** tab.
-3. Click **Add credit card / bank account**, enter your **card details**, then **Save**.
-
-   <img src="../images/add-payment-method.png" alt="Payment details and contacts — Add credit card / bank account" width="500">
+> Already deployed? Skip to [Enhance the data with built-in ML functions and start the race](#1-enhance-the-data-with-built-in-ml-functions-and-start-the-race).
 
 ## Prerequisites
 
-> [!TIP]
->
-> **Using a host-provided workstation?** Skip to [Deploy to Confluent Cloud](#deploy-to-confluent-cloud).
-
-<details>
-<summary>for Mac</summary>
-
-No Homebrew yet? Install it from [brew.sh](https://brew.sh) first.
-
-```bash
-brew install git uv
-brew tap hashicorp/tap
-brew install hashicorp/tap/terraform
-brew install --cask confluent-cli
-```
-
-</details>
-
-<details>
-<summary>for Windows</summary>
-
-1. Open **PowerShell**: Start menu → type **PowerShell** → **Windows PowerShell**.
-2. Install the tools. If winget asks you to accept its terms, enter `Y`.
-
-    ```powershell
-    winget install --id Git.Git -e --scope user --source winget
-    winget install --id astral-sh.uv -e --source winget
-    winget install --id Hashicorp.Terraform -e --source winget
-    winget install --id ConfluentInc.Confluent-CLI -e --source winget
-    ```
-
-3. Close PowerShell and open a new window.
-4. When you clone the repo later, do it in your user folder (where PowerShell opens), not OneDrive or Documents. Long paths break the install.
-
-**Problems?**
-
-- **`winget` is not recognized:** install [App Installer](https://apps.microsoft.com/detail/9NBLGGH4NNS1) from the Microsoft Store, then open a new PowerShell window.
-- **winget is blocked on your laptop:** install [Git](https://git-scm.com/downloads/win), [uv](https://docs.astral.sh/uv/getting-started/installation/), [Terraform](https://developer.hashicorp.com/terraform/install), and the [Confluent CLI](https://docs.confluent.io/confluent-cli/current/install.html) from their download pages. Unzip Terraform and the Confluent CLI into one folder, add it to your `Path` (Start menu → **Edit environment variables for your account**), then open a new PowerShell window.
-- **Windows on Arm** (Surface Pro X, Copilot+ PCs): after you `cd quickstart-streamhouse`, run `uv venv --python cpython-3.12-windows-x86_64-none` once.
-
-</details>
-
-<details>
-<summary>for Linux</summary>
-
-1. Install the tools. These commands are for Ubuntu and Debian; `sudo` asks for your password.
-
-    ```bash
-    sudo apt-get update && sudo apt-get install -y git curl unzip gnupg procps lsof
-    curl -LsSf https://astral.sh/uv/install.sh | sh
-    curl -sL --http1.1 https://cnfl.io/cli | sh -s -- -b "$HOME/.local/bin"
-    curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor --yes -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
-    sudo apt-get update && sudo apt-get install -y terraform
-    ```
-
-2. Close the terminal and open a new one, so it finds `uv` and `confluent` in `~/.local/bin`.
-
-**Problems?**
-
-- **Fedora, RHEL, or another distribution:** install Git with your package manager (`sudo dnf install -y git procps-ng lsof`), Terraform from [its install page](https://developer.hashicorp.com/terraform/install) (its dnf repository serves only current Fedora releases; on older ones use the page's binary download), and run the `uv` and `confluent` lines above as they are.
-- **`confluent: command not found` in a new terminal:** run `export PATH="$HOME/.local/bin:$PATH"`, and add that line to `~/.bashrc` to keep it.
-
-</details>
-
-Check that each tool prints a version:
-
-```bash
-git --version
-uv --version
-terraform -version
-confluent version
-```
+Follow the [README prerequisites](../../README.md#prerequisites). Use your workshop login if your host provided one.
 
 ## Deploy to Confluent Cloud
 
-1. Clone the repo and go into it:
+1. Clone the repository and enter the directory.
 
     ```bash
     git clone https://github.com/confluentinc/quickstart-streamhouse.git
     cd quickstart-streamhouse
     ```
 
-2. **Only if you signed up to Confluent Cloud with SSO:** sign in to the Confluent CLI first. Skip this if you signed up with email and password.
+2. If you signed up to Confluent Cloud with SSO, sign in to the Confluent CLI first. Skip this step if you use email and password.
 
     ```bash
     confluent login
     ```
 
-3. Deploy your environment:
+3. Run the deployment script.
 
     ```bash
     uv run deploy
     ```
 
-    <details>
-    <summary>Deploy into an existing environment</summary>
-
-    ```bash
-    uv run deploy --environment env-xxxxx
-    ```
-
-    </details>
-
-    <img src="../images/agentic-pit-decisions/selfservice-up.png" alt="uv run deploy for Agentic Pit Decisions: lab choice, login, new environment, API key created, summary, and the ready prompt" width="600">
-
-    Deploy asks for the following, in this order:
-
-    | Prompt | Answer |
-    |---|---|
-    | `Which lab do you want to deploy?` | Enter `2` for **Agentic Pit Decisions**. |
-    | `Email (Enter to skip)` and `Password` | Your Confluent Cloud email and password. Only asked if you aren't signed in. |
-    | `Deploy into an existing environment? Paste its ID (env-xxxxx), or press Enter to create a new one:` | Press **Enter** for a new environment.<br>Or paste an environment ID to deploy into it. |
-    | `Ready to deploy … ? (y/n)` | Enter `y`. |
-
-    When it finishes, deploy prints your environment (catalog) and cluster (database) names, which you need in Section 1.
-
-> [!NOTE]
->
-> Deploy takes about 10 minutes.
+    Enter `2` for **Agentic Pit Decisions** and sign in if prompted. Deploy selects your assigned workshop environment automatically. If it asks for an environment, press **Enter** to create one or paste your environment ID. Confirm with `y` and keep the environment and cluster names.
 
 ## 1. Enhance the data with built-in ML functions and start the race
 
-Deploy created three tables: the car's sensor readings, the live race positions, and past race results. Now you combine the sensor readings and race positions into one live table that spots tire problems on its own, then start the race.
+Deployment creates three tables for car sensor readings, live race positions, and past race results. Next, you join sensor readings with race positions into a continuous table that detects tire anomalies, then start the race simulator and dashboard.
 
-1. Open the Flink SQL workspace:
+1. Open the [Flink UI](https://confluent.cloud/go/flink), select your environment, and open a **SQL workspace**. Set **Catalog** to your environment and **Database** to your cluster using the names printed by `uv run deploy`.
 
-    1. Go to the [Flink UI](https://confluent.cloud/go/flink) and select your **environment**.
-
-        <img src="../images/select-flink-environment.png" alt="The Navigate to your Flink compute pools dialog with the streamhouse environment selected" width="450">
-
-    2. Open a **SQL workspace**.
-
-        <img src="../images/open-sql-workspace.png" alt="The streamhouse compute pool card with its SQL Workspace button" width="400">
-
-    3. Set **Catalog** to your environment and **Database** to your cluster: the names `uv run deploy` printed.
-
-        <img src="../images/set-catalog-database.png" alt="The SQL workspace with Use catalog set to the streamhouse environment and Use database set to its cluster" width="600">
+    ![The SQL workspace with Use catalog set to the streamhouse environment and Use database set to its cluster](../images/set-catalog-database.png)
 
     <details>
-    <summary>Optional: Explore the pre-deployed source tables and models</summary>
+    <summary>Optional — Explore the pre-deployed source tables and models</summary>
 
     ```sql
     SHOW TABLES;
     ```
-
-    | Table | Source | Format |
-    |-------|--------|--------|
-    | `car_telemetry` | Race simulator — car #88 sensors, every 2s | Avro |
-    | `race_standings` | Race simulator — all 22 cars, keyed by `car_number` (upsert) | Avro |
-    | `driver_race_history` | 198 historical race rows seeded during setup | JSON |
 
     ```sql
     SELECT COUNT(*) FROM driver_race_history;
@@ -196,7 +59,7 @@ Deploy created three tables: the car's sensor readings, the live race positions,
 
     </details>
 
-2. Create `car_state`. It groups the car's sensor readings into 20-second windows and averages each window into one row. It adds the car's race position and flags an abnormal front-left tire temperature with `ML_DETECT_ANOMALIES`. Run this:
+2. Create `car_state` to aggregate sensor readings into 20-second windows, join the car's race position, and flag abnormal front-left tire temperatures with `ML_DETECT_ANOMALIES`.
 
     ```sql
     CREATE TABLE `car_state` DISTRIBUTED INTO 1 BUCKETS WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
@@ -245,52 +108,37 @@ Deploy created three tables: the car's sensor readings, the live race positions,
     WHERE lap > 0;
     ```
 
-> [!NOTE]
->
-> This statement runs continuously. Don't stop or delete it.
+    > [!NOTE]
+    > This statement runs continuously. Keep it **Running** before starting the simulator, and do not stop or delete it.
 
-3. In your terminal, start the race:
+3. In a terminal, start the race simulator and leave it running for the rest of the lab.
 
     ```bash
     uv run f1-race
     ```
 
-> [!WARNING]
->
-> **Leave it running for the rest of the lab.**
-
-4. Start the Pit Wall dashboard in a **new terminal** in the `quickstart-streamhouse` folder. It opens [http://localhost:8001](http://localhost:8001) in your browser:
+4. In a **new terminal** inside `quickstart-streamhouse`, start the Pit Wall dashboard and leave it running for the rest of the lab. It opens [http://localhost:8001](http://localhost:8001) in your browser.
 
     ```bash
     uv run f1-pitwall
     ```
 
-    It shows the Silverstone track map, the live leaderboard, and car #88's tire and fuel gauges. The **Anomaly Detection** panel unlocks as `car_state` emits rows, and the **AI Pit Strategist** panel unlocks once you create `pit_decisions` in Section 3.
-
     ![Pit Wall dashboard showing a nominal front-left tire temperature](../images/agentic-pit-decisions/pitwall-nominal.png)
 
-> [!WARNING]
->
-> **Leave it running for the rest of the lab.**
-
-5. Back in the Flink SQL workspace, verify the stream in a new cell:
+5. Back in the Flink SQL workspace, verify `car_state` in a new cell. A new row appears every 20 seconds.
 
     ```sql
     SELECT car_number, lap, `position`, tire_compound, tire_age_laps, anomaly_tire_temp_fl, tire_temp_fl_c
     FROM `car_state`;
     ```
 
-    A new row appears every 20 seconds.
-
-> [!NOTE]
->
-> When you're done with a `SELECT`, click **Stop** in its cell to free up your compute pool.
+    Click **Stop** on the `SELECT` cell after inspecting the rows to free your compute pool.
 
 ## 2. Create the agent to provide pit decision guidance
 
-Create `pit_strategy_agent`. On every lap, it checks the car and the race and recommends `STAY OUT`, `PIT SOON`, or `PIT NOW`.
+Create `pit_strategy_agent` to evaluate the car and race state on every lap and recommend `STAY OUT`, `PIT SOON`, or `PIT NOW`.
 
-1. In a new cell, run the `CREATE AGENT` statement:
+1. In a new cell, run the `CREATE AGENT` statement.
 
     ```sql
     CREATE AGENT `pit_strategy_agent`
@@ -343,7 +191,7 @@ Create `pit_strategy_agent`. On every lap, it checks the car and the race and re
     WITH ('max_iterations' = '10');
     ```
 
-2. Confirm the agent exists:
+2. Confirm the agent exists.
 
     ```sql
     SHOW AGENTS;
@@ -351,9 +199,9 @@ Create `pit_strategy_agent`. On every lap, it checks the car and the race and re
 
 ## 3. Create the pit decisions table
 
-`pit_decisions` runs `pit_strategy_agent` on every row of `car_state` with [`AI_RUN_AGENT`](https://docs.confluent.io/cloud/current/flink/reference/functions/model-inference-functions.html#ai-run-agent) and splits each answer into columns. It also covers laps that already happened.
+`pit_decisions` invokes `pit_strategy_agent` on every row of `car_state` using [`AI_RUN_AGENT`](https://docs.confluent.io/cloud/current/flink/reference/functions/model-inference-functions.html#ai-run-agent) and parses each response into columns, including earlier laps.
 
-1. In a new cell, create `pit_decisions`:
+1. In a new cell, create `pit_decisions`.
 
     ```sql
     CREATE TABLE `pit_decisions` DISTRIBUTED INTO 1 BUCKETS WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
@@ -391,22 +239,21 @@ Create `pit_strategy_agent`. On every lap, it checks the car and the race and re
     ));
     ```
 
-> [!NOTE]
->
-> This statement runs continuously. Don't stop or delete it.
+    > [!NOTE]
+    > This statement runs continuously. Do not stop or delete it.
 
 ## 4. Review the results
 
-1. Query `pit_decisions` in your SQL workspace to see the streaming recommendations:
+1. Query `pit_decisions` in a new cell to inspect the streaming pit calls.
 
     ```sql
     SELECT lap, `position`, suggestion, condition_summary, reasoning
     FROM `pit_decisions`;
     ```
 
-    ![Flink SQL workspace showing pit_decisions results progressing from PIT SOON to PIT NOW](../images/agentic-pit-decisions/pit-decisions-query.png)
+    ![Flink query results with streaming pit recommendations](../images/agentic-pit-decisions/pit-decisions-query.png)
 
-2. Filter for the tire temperature anomaly to inspect the lap 24 pit call:
+2. Filter for the tire temperature anomaly to inspect the lap 24 pit call.
 
     ```sql
     SELECT lap, `position`, tire_compound_current, tire_age_laps, anomaly_tire_temp_fl,
@@ -417,134 +264,98 @@ Create `pit_strategy_agent`. On every lap, it checks the car and the race and re
 
     ![Flink SQL workspace showing the lap 24 PIT NOW row with the agent's full reasoning](../images/agentic-pit-decisions/pit-decisions-anomaly-query.png)
 
-    No rows yet? The anomaly appears at lap 24. Rerun the query once the race passes it.
+    If no rows appear yet, wait until the race passes lap 24 and rerun the query. The race restarts automatically about every 20 minutes.
 
-> [!NOTE]
->
-> | Lap | Position | Suggestion | What's happening |
-> |---|---|---|---|
-> | 1–18 | P3 → P1 | `STAY OUT` | Competitive, nominal tire temps |
-> | ~19–23 | P1 → P8 | `PIT SOON` | Aging SOFTs enter the strategic pit window |
-> | **24** | **P8** | **`PIT NOW`** | **Front-left anomaly (~145°C) triggers an immediate stop** |
-> | 25–60 | P14 → P1–P2 | `STAY OUT` | Recovery stint to the flag on fresh MEDIUMs |
->
-> The `PIT NOW` row is for lap 24, the lap where the anomaly appears. The live leaderboard can advance while the Flink window closes and the agent responds.
+    Expect `PIT NOW` and `MEDIUM` at lap 24.
 
-> [!TIP]
->
-> The race repeats about every 20 minutes. Missed lap 24? Watch for it in the next race.
+3. Switch to the Pit Wall dashboard. Both the **Anomaly Detection** and **AI Pit Strategist** panels unlock once `pit_decisions` emits rows.
 
-3. Switch to the Pit Wall dashboard. Its **Anomaly Detection** and **AI Pit Strategist** panels are now unlocked:
+    ![Pit Wall showing the lap 24 tire anomaly and PIT NOW in the decision feed](../images/agentic-pit-decisions/pitwall-pit-now.png)
 
-    ![Pit Wall dashboard with both Anomaly Detection and AI Pit Strategist panels unlocked, showing the PIT NOW call at lap 24](../images/agentic-pit-decisions/pitwall-pit-now.png)
-
-    The Pit Wall may take a few minutes to discover `pit_decisions` if it was open before you created the table. If the SQL query shows decisions and the panel is still locked, restart only `uv run f1-pitwall` and leave `f1-race` running.
+    Click **Stop** on the two `SELECT` cells when you finish inspecting the results.
 
 ## 5. Enable Lightning Tables on the race topics
 
-Lightning Tables let apps query a topic's live data, and power the Real-Time Context Engine (RTCE), which lets any AI agent query it over MCP.
+Lightning Tables let applications query live topic data and power the Real-Time Context Engine (RTCE) over MCP.
 
-1. Open **[Topics](https://confluent.cloud/go/topics)** and select your **environment** and **cluster**. Enable Lightning Tables on `car_telemetry`, `car_state`, and `pit_decisions`. For each one:
+1. Open [Topics](https://confluent.cloud/go/topics) and select your environment and cluster. Enable Lightning Tables on `car_telemetry`, `car_state`, and `pit_decisions` by repeating these steps for each topic.
 
     1. Click **+ Enable** in the **Lightning Tables** column.
 
-        <img src="../images/agentic-pit-decisions/lightning-tables-enable.png" alt="The cluster's Topics list with + Enable in the Lightning Tables column for car_state and car_telemetry" width="750">
+        ![The cluster's Topics list with + Enable in the Lightning Tables column for car_state and car_telemetry](../images/agentic-pit-decisions/lightning-tables-enable.png)
 
-    2. Click **Enable**.
+    2. Click **Enable** in the confirmation dialog, wait a couple of minutes for setup to finish, and click **Done** when **Lightning Table is enabled** appears.
 
-        <img src="../images/agentic-pit-decisions/lightning-tables-confirm.png" alt="The Enable a Lightning Table for car_telemetry? dialog with its Enable button" width="750">
+## Challenge — Analyze race data with Lightning Queries
 
-    3. Wait a couple of minutes while it sets up.
-
-        <img src="../images/agentic-pit-decisions/lightning-tables-progress.png" alt="The Lightning Table dialog showing Enabled Lightning Table, Query engine is ready, and Finalizing infrastructure" width="750">
-
-    4. Click **Done** when it says **Lightning Table is enabled**.
-
-        <img src="../images/agentic-pit-decisions/lightning-tables-enabled.png" alt="The Lightning Table enabled for car_telemetry dialog with Lightning Table is enabled and a Done button" width="750">
-
-## 🧩 Challenge #1 — Analyze race data with Lightning Queries
-
-Query the Lightning Tables you enabled in Section 5 directly with Lightning Queries.
-
-Print a ready-to-run query in a **new terminal** in the `quickstart-streamhouse` folder:
+Check that Lightning Tables can read the live telemetry.
 
 ```bash
-uv run setup-rtce --lightning car_telemetry
+uv run setup-rtce --lightning car_telemetry --run
 ```
 
-Copy the printed command (`curl` on Mac and Linux, PowerShell on Windows) and run it. It returns 10 telemetry rows.
-
-**Your challenge:** edit the command's `query` to find out what tire compound the agent recommended on lap 24, and why.
+In the cluster sidebar, select **Lightning Tables**, then click **Preview** on the `pit_decisions` row. Find the recommended tire compound and the agent’s reasoning for lap 24.
 
 <details>
 <summary>Hint</summary>
 
 ```sql
-SELECT lap, <column>, <column> FROM pit_decisions WHERE lap = 24 LIMIT 1
+SELECT lap, suggestion, recommended_tire_compound, reasoning
+FROM pit_decisions
+WHERE lap = 24 LIMIT 1;
 ```
-
-Fill in the first `<column>` with the recommended tire compound, and the second with the agent's reasoning for that call.
 
 </details>
 
-**Expected result:**
+<details>
+<summary>Answer</summary>
 
-<img src="../images/agentic-pit-decisions/lightning-query-lap-24.png" alt="The Lightning Query curl command and its formatted result for lap 24: MEDIUM, with the agent's reasoning" width="750">
+At lap 24, the agent recommends switching to `MEDIUM` tires because the front-left tire temperature spiked to ~145°C while the car was in P8.
 
-## 6. (Optional) Ask your coding agent about the race with Real-Time Context Engine
+![Lightning query result for lap 24 showing PIT NOW and MEDIUM](../images/agentic-pit-decisions/lightning-pit-results.png)
+
+</details>
+
+## (Optional) Ask your coding agent about the race with Real-Time Context Engine
 
 <details>
 <summary>Install Claude Code</summary>
 
-On Mac:
+On Mac
 
 ```bash
 brew install --cask claude-code
 ```
 
-On Windows:
+On Windows
 
 ```powershell
 winget install --id Anthropic.ClaudeCode -e --source winget
 ```
 
-Then open a new PowerShell window in the `quickstart-streamhouse` folder.
-
-On Linux:
+On Linux
 
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash
 ```
 
-Then open a new terminal in the `quickstart-streamhouse` folder.
+Open a new terminal in `quickstart-streamhouse` after installing.
 
 </details>
 
-1. Back in your terminal, register RTCE with your coding agent:
+1. Register RTCE with your coding agent.
 
     ```bash
     uv run setup-rtce
     ```
 
-    Enter `1` for Claude Code or `2` for Codex. Already have it open? Restart it.
+    Enter `1` for Claude Code or `2` for Codex, and restart the coding agent if it is already open. In Claude Code, run `/mcp` and verify `confluent-streamhouse-rtce` shows as connected.
 
-> [!NOTE]
->
-> The connection can take a minute or two. In Claude Code, run `/mcp` and check that `confluent-streamhouse-rtce` shows as connected.
-
-2. Start your coding agent in the `quickstart-streamhouse` folder (for example, `claude`) and ask:
+2. Start your coding agent in `quickstart-streamhouse` and ask about the live race.
 
     ```text
     What topics do I have access to in the Real-Time Context Engine?
     ```
-
-    ![Claude listing the topics enabled in the Real-Time Context Engine](../images/agentic-pit-decisions/rtce-listtopics.png)
-
-    ```text
-    How has the engine temperature been trending over the last few laps?
-    ```
-
-    ![Claude answering how the engine temperature has trended over the last few laps by calling the Real-Time Context Engine](../images/agentic-pit-decisions/rtce-engine-trend.png)
 
     ```text
     What's the front-left tire temperature on car 88 right now?
@@ -553,39 +364,30 @@ Then open a new terminal in the `quickstart-streamhouse` folder.
     ![Claude answering the front-left tire temperature question by calling the Real-Time Context Engine](../images/agentic-pit-decisions/rtce-cartemp.png)
 
     ```text
-    At what lap in the race does the engine temperature peak?
+    How has the engine temperature been trending over the last few laps?
     ```
 
-    ```text
-    What is the front right tire temperature at lap 30?
-    ```
+## (Optional) Social Media Agent with Real-Time Context Engine
 
-## 🧩 (Optional) Challenge #2 — Social Media Agent (Claude + Real-Time Context Engine)
+Use live RTCE race data to draft a race post with your coding agent.
 
-Take on the role of River Racing's social media team. Using live race data from RTCE, have your AI agent draft an engaging social media post:
+1. Connect your coding agent to RTCE in the [previous section](#optional-ask-your-coding-agent-about-the-race-with-real-time-context-engine).
+2. Give it a role, such as "You're River Racing's social media manager. Use only live race data."
+3. Ask it to draft a post using one of these prompts, and verify the post includes the real lap, position, and pit call from your live race.
 
-1. Connect your coding agent to RTCE first ([Section 6](#6-optional-ask-your-coding-agent-about-the-race-with-real-time-context-engine)).
-2. In your coding agent, give it a role, for example: "You're River Racing's social media manager. Use only live race data."
-3. Ask it for a post (prompts below).
-
-Prompts:
 - "We just made a big move — write a post celebrating it."
 - "The pit wall just made a call. Draft a post about our strategy."
 - "Write a 3-tweet recap thread of John's race so far."
 
-**Success looks like:** a post with the real lap, position, and pit call from your live race. No data? Check that `f1-race` is running.
-
 ## Run the lab again or tear it down
 
-Stop `f1-race` and `f1-pitwall`: press **Ctrl-C** in their terminals.
-
-**Run the lab again:** reset, then start over from [Section 1](#1-enhance-the-data-with-built-in-ml-functions-and-start-the-race).
+Press **Ctrl-C** in the `f1-race` terminal. To replay the lab, also stop the Pit Wall, reset, then return to [Section 1](#1-enhance-the-data-with-built-in-ml-functions-and-start-the-race).
 
 ```bash
 uv run f1-reset
 ```
 
-Tear everything down. Enter `y` to confirm:
+To tear down the deployment and stop the Pit Wall, run destroy and confirm with `y`.
 
 ```bash
 uv run destroy
@@ -594,7 +396,7 @@ uv run destroy
 <details>
 <summary>Remove only this lab</summary>
 
-Keeps the environment, cluster, and the Agentic Airline Operations lab:
+Keep the environment, cluster, and the Agentic Airline Operations lab.
 
 ```bash
 uv run destroy --lab agentic-pit-decisions
@@ -607,13 +409,11 @@ uv run destroy --lab agentic-pit-decisions
 <details>
 <summary>Common issues and fixes</summary>
 
-- **`car_state` is empty at first.** `car_state` emits one row per 20-second window, and `f1-race` aligns lap 1 to the next 20-second wall-clock boundary before starting. Make sure `car_state` is **Running** before starting `uv run f1-race`.
-- **No anomaly around lap 24.** `ML_DETECT_ANOMALIES` needs 12 windows of context (`minTrainingSize = 12`) before lap 24. If `car_state` was started mid-race after lap 12, reset and start `car_state` before `uv run f1-race`.
-- **Agent fields are null but `raw_response` has text.** Inspect `SELECT lap, suggestion, raw_response FROM pit_decisions LIMIT 5;`. If `raw_response` is empty across the board, check that your org can use Confluent-hosted models: `DESCRIBE MODEL llm_textgen_model;` should show `'provider' = 'confluent'`.
+- **`car_state` stays empty or shows no anomaly around lap 24.** `ML_DETECT_ANOMALIES` requires 12 windows (`minTrainingSize = 12`) before lap 24, and `f1-race` aligns lap 1 to the next 20-second boundary. If `car_state` started after lap 12, run `uv run f1-reset`, ensure `car_state` is **Running**, and restart `uv run f1-race`.
+- **Agent fields are null or `raw_response` is empty.** Run `SELECT lap, suggestion, raw_response FROM pit_decisions LIMIT 5` to inspect raw agent output. If `raw_response` is empty across rows, run `DESCRIBE MODEL llm_textgen_model` and check that it shows `'provider' = 'confluent'`.
+- **The AI Pit Strategist panel stays locked.** If `pit_decisions` already has rows in Flink SQL, restart only `uv run f1-pitwall` and leave `f1-race` running.
 - **`No Agentic Pit Decisions credential card`.** Run `uv run deploy` again.
 
 </details>
 
----
-
-**← Back to Overview**: [Main README](../../README.md)
+[Back to overview](../../README.md)

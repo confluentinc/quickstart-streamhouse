@@ -91,27 +91,25 @@ def prompt_and_save_login(creds_file, creds: dict) -> bool:
     Saves only after a login succeeds, so a typo is never stored. Returns True if
     logged in, False if the user skipped or ran out of attempts.
     """
-    print()
+    print("\nSign in with your Confluent Cloud email and password, or the workshop login you were given.")
+    print("No password because you sign in with Google or SSO? Press Enter, then run `confluent login`.")
     for attempt in range(3):
         discard_typeahead()
-        email = input("  Email (Enter to skip): ").strip()
+        email = input("  Confluent Cloud email: ").strip()
         if not email:
             return False
-        password = prompt_secret("  Password: ")
+        password = prompt_secret("  Confluent Cloud password: ")
         if _attempt_login_quiet(email, password):
             Path(creds_file).touch(exist_ok=True)  # set_key needs the file to exist
             set_key(str(creds_file), "CONFLUENT_EMAIL", email)
             set_key(str(creds_file), "CONFLUENT_PASSWORD", password)
             creds["CONFLUENT_EMAIL"] = email
             creds["CONFLUENT_PASSWORD"] = password
-            print("  ✓ Logged in and saved.")
+            print("  ✓ Signed in. Saved to credentials.env for next time.")
             return True
         remaining = 2 - attempt
-        print(
-            f"  Login failed. {remaining} attempt(s) left."
-            if remaining
-            else "  Login failed. Skipping (SSO accounts: run `confluent login`, then press Enter at the email prompt)."
-        )
+        if remaining:
+            print(f"  Wrong email or password. {remaining} {'try' if remaining == 1 else 'tries'} left.")
     return False
 
 
@@ -130,11 +128,8 @@ def ensure_confluent_login(creds: dict | None = None, creds_file=None, interacti
         return
     if interactive and creds_file:
         if creds.get("CONFLUENT_EMAIL"):
-            print("  The Confluent Cloud login saved in credentials.env no longer works.")
+            print("\nThe Confluent Cloud login saved in credentials.env no longer works.")
         if prompt_and_save_login(creds_file, creds):
             return
-    print("\nError: Not logged into Confluent Cloud.")
-    print("Please run: confluent login --save")
-    print("  (or rerun `uv run deploy` to save credentials for auto-login)")
-    print("  (SSO accounts: run `confluent login` and finish signing in in the browser)")
+    print("\n✗ Not signed in to Confluent Cloud. Run `confluent login`, then run this command again.")
     sys.exit(1)

@@ -125,18 +125,18 @@ def program_names(command: str) -> set[str]:
     return names
 
 
-def stop(pid: int, *markers: str) -> bool:
+def stop(pid: int, *markers: str, require_command: bool = False) -> bool:
     """Stop the process if it is running and its command line names one of `markers`. True when it was stopped.
 
     The check guards against a PID that a finished process left in a file and the OS has since given to another
     program. When the command line can't be read (no `ps`; PowerShell blocked by policy on Windows), only a Python
-    process is stopped, since every lab command runs in one.
+    process is stopped, since every lab command runs in one. Set `require_command` when the caller has no PID file.
     """
     if pid == os.getpid() or not pid_alive(pid):
         return False
     command = command_line(pid)
     if command is None:
-        if not _is_python(pid):
+        if require_command or not _is_python(pid):
             return False
     elif not any(marker in command for marker in markers):
         return False

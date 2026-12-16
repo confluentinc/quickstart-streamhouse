@@ -4,7 +4,36 @@ import sys
 
 import pytest
 
-from scripts import local_port
+from scripts import local_port, processes
+
+
+@pytest.mark.parametrize("windows", [False, True])
+def test_stop_dashboard_matches_only_this_checkouts_launchers(tmp_path, monkeypatch, windows):
+    root = tmp_path / "my checkout"
+    launcher = root / (".venv/Scripts/airport-app.exe" if windows else ".venv/bin/airport-app")
+    executable = f'"{launcher}"' if windows else f"/opt/Python.app/Contents/MacOS/Python {launcher}"
+    command = f"{executable} --port 9100"
+    other = command.replace("my checkout", "other checkout")
+    deploy = command.replace("airport-app", "deploy").replace("--port 9100", "--with-labs")
+    monkeypatch.delenv("UV_PROJECT_ENVIRONMENT", raising=False)
+    monkeypatch.setattr(processes, "WINDOWS", windows)
+    monkeypatch.setattr(processes, "listening_pids", lambda port: [14])
+    monkeypatch.setattr(
+        processes,
+        "all_command_lines",
+        lambda: {11: command, 12: other, 13: f"editor {launcher}", 14: deploy, 15: deploy},
+    )
+    monkeypatch.setattr(processes, "pid_alive", lambda pid: False)
+    stopped = []
+
+    def stop(pid, marker, *, require_command):
+        stopped.append((pid, marker, require_command))
+        return True
+
+    monkeypatch.setattr(processes, "stop", stop)
+    local_port.stop_dashboard(root, "airport-app")
+
+    assert stopped == [(11, command, True), (14, deploy, True)]
 
 
 def _listening_socket() -> socket.socket:

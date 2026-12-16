@@ -911,7 +911,10 @@ def _finish_workshop(root) -> None:
     if not setup_rtce.ensure_global_key(creds_file, dotenv_values(str(creds_file))):
         print("⚠ No Global API key yet. Rerun `uv run deploy` to try again.")
     _print_env_name(root)
-    print('\n✓ Your workshop environment is ready. Next: "Start the datagen" in docs/flight-disruptions/workshop.md.')
+    print(
+        "\n✓ Your workshop environment is ready. "
+        'Next: step 4, "Start the data generator", in docs/flight-disruptions/workshop.md.'
+    )
 
 
 def _finish_pit_decisions(root, with_labs: bool = False) -> bool:
