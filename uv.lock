@@ -378,14 +378,14 @@ wheels = [
 
 [[package]]
 name = "joserfc"
-version = "1.7.5"
+version = "1.7.6"
 source = { registry = "https://confluent-524708692776.d.codeartifact.us-west-2.amazonaws.com/pypi/confluent-python/simple/" }
 dependencies = [
     { name = "cryptography" },
 ]
-sdist = { url = "https://confluent-524708692776.d.codeartifact.us-west-2.amazonaws.com/pypi/confluent-python/simple/joserfc/1.7.5/joserfc-1.7.5.tar.gz", hash = "sha256:d5ff536e658e17664f8c1b1ab60dc4aa62aa973fcef1edd33cc44bda45d6f5ea", size = 234990, upload-time = "2026-08-29T13:05:42.057Z" }
+sdist = { url = "https://confluent-524708692776.d.codeartifact.us-west-2.amazonaws.com/pypi/confluent-python/simple/joserfc/1.7.6/joserfc-1.7.6.tar.gz", hash = "sha256:fb1cf6d2977318bef976c2ed2ef2167cc5f8ade8fc96f034e38f7abd656907c4", size = 236091, upload-time = "2026-10-18T23:12:18.43Z" }
 wheels = [
-    { url = "https://confluent-524708692776.d.codeartifact.us-west-2.amazonaws.com/pypi/confluent-python/simple/joserfc/1.7.5/joserfc-1.7.5-py3-none-any.whl", hash = "sha256:add2c2c84e8373b084d526a8b53daba5d7a513a118cd2dcd9fc9f979d0922159", size = 71269, upload-time = "2026-08-29T13:05:40.718Z" },
+    { url = "https://confluent-524708692776.d.codeartifact.us-west-2.amazonaws.com/pypi/confluent-python/simple/joserfc/1.7.6/joserfc-1.7.6-py3-none-any.whl", hash = "sha256:e2d72e3fa937ed8ddd42ad8c1cc337a43e7ffd02efa572a2aa15e2764a05b506", size = 71588, upload-time = "2026-10-18T23:12:17.085Z" },
 ]
 
 [[package]]
